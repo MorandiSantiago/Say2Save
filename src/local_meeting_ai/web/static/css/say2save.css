@@ -263,12 +263,3 @@ html[data-theme] .library-hit strong { color: var(--accent); }
   .say2save-library .library-controls label { flex-basis: 100%; }
   .say2save-library-actions .button { flex: 1 1 auto; }
 }
-
-.group-settings form, .group-settings label, .group-row > div { display: grid; gap: 8px; }
-.group-settings form { gap: 14px; }
-.group-settings p, .group-row small { color: var(--muted); line-height: 1.5; }
-.group-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
-.group-row > div { min-width: 0; overflow-wrap: anywhere; }
-.group-settings .settings-actions { flex-wrap: wrap; }
-.library-row-actions .group-select { width: auto; max-width: 170px; min-width: 0; }
-.library-row-actions .group-label { max-width: 170px; overflow-wrap: anywhere; }

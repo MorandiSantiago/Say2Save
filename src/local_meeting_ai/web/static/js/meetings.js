@@ -33,39 +33,6 @@
     tag.innerHTML = `<option value="">${t("library.all_tags")}</option>` + tags.map((item) => `<option value="${item.id}">${escapeHTML(item.name)} (${item.meeting_count})</option>`).join("");
     tag.value = tags.some((item) => String(item.id) === selected) ? selected : "";
   }
-  function groupControl(item, state) {
-    const assigned = state.groups.find(group => group.id === state.assigned[item.id]);
-    if (assigned) {
-      const label = t("groups.assigned", { name: assigned.name });
-      const status = assigned.status === "ok" && item.status !== "ready" ? "waiting" : assigned.status;
-      return `<span class="group-label" translate="no">${escapeHTML(label)} · ${escapeHTML(t(`groups.${status}`))}</span>`;
-    }
-    const available = state.groups.filter(group => group.enabled);
-    if (!available.length || item.audio_deleted_at) return "";
-    return `<select class="group-select" data-share-meeting="${item.id}" aria-label="${escapeHTML(t("groups.choose"))}">
-      <option value="">${escapeHTML(t("groups.choose"))}</option>
-      ${available.map(group => `<option translate="no" value="${group.id}">${escapeHTML(group.name)}</option>`).join("")}
-    </select>`;
-  }
-
-  list.addEventListener("change", async event => {
-    const field = event.target.closest("[data-share-meeting]");
-    if (!field?.value) return;
-    const title = field.closest("article").querySelector("h3 a").textContent;
-    const group = field.selectedOptions[0].textContent;
-    const groupId = field.value;
-    field.value = "";
-    if (!window.confirm(t("groups.confirm", { title, group }))) return;
-    field.disabled = true;
-    try {
-      await api("/api/groups/share", { method: "POST", headers: { "X-Say2Save": "groups" },
-        body: JSON.stringify({ meeting_id: Number(field.dataset.shareMeeting), group_id: groupId }) });
-      toast(t("groups.pending"));
-      await load();
-    } catch (error) { toast(error.message, "error"); }
-    finally { field.disabled = false; }
-  });
-
   async function load() {
     const id = ++requestId;
     previous.disabled = true;
@@ -79,10 +46,7 @@
     if (tag.value) address.set("tag", tag.value);
     history.replaceState(null, "", `${location.pathname}${address.size ? `?${address}` : ""}`);
     try {
-      const [result, state] = await Promise.all([
-        api(`/api/library?${filters}`),
-        api("/api/groups").catch(() => ({ groups: [], assigned: {} })),
-      ]);
+      const result = await api(`/api/library?${filters}`);
       if (id !== requestId) return;
       if (offset && !result.items.length && result.total) { offset = 0; return load(); }
       document.querySelector("#visible-meeting-count").textContent = result.total;
@@ -90,7 +54,7 @@
       list.innerHTML = result.items.map((item) => `<article class="library-result">
         <header><div><h3><a href="/?meeting=${item.id}">${escapeHTML(item.title)}</a></h3>
         <small>${escapeHTML(new Date(item.meeting_date).toLocaleString(Meet2Notes.currentLanguage, { dateStyle: "medium", timeStyle: "short" }))} · ${time(item.duration_ms)}${item.audio_deleted_at ? ` · ${t("library.audio_deleted")}` : ""}</small></div>
-        <div class="library-row-actions">${groupControl(item, state)}<button type="button" class="button secondary" data-edit-tags="${item.id}" data-title="${escapeHTML(item.title)}">${t("library.edit_tags")}</button><button type="button" class="text-button danger" data-delete-meeting="${item.id}" data-title="${escapeHTML(item.title)}">${t("library.delete")}</button></div></header>
+        <div class="library-row-actions"><button type="button" class="button secondary" data-edit-tags="${item.id}" data-title="${escapeHTML(item.title)}">${t("library.edit_tags")}</button><button type="button" class="text-button danger" data-delete-meeting="${item.id}" data-title="${escapeHTML(item.title)}">${t("library.delete")}</button></div></header>
         ${item.description ? `<p>${escapeHTML(item.description)}</p>` : ""}
         <div class="meeting-tags">${item.tags.map((label) => `<button type="button" class="meeting-tag" data-filter-tag="${label.id}">${escapeHTML(label.name)}</button>`).join("")}</div>
         ${item.matches.length ? `<div class="library-hits">${item.matches.map((hit) => `<a class="library-hit" href="/?meeting=${item.id}&segment=${hit.segment_id}"><strong>${time(hit.start_ms)} · ${escapeHTML(hit.speaker)}</strong>${highlight(hit.text)}</a>`).join("")}</div>` : ""}

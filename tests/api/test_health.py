@@ -236,3 +236,12 @@ def test_diagnostic_report_continues_and_is_shareable(client: TestClient) -> Non
     assert "== Hardware ==" in payload["report"]
     assert "== Non-blocking component checks ==" in payload["report"]
     assert "== Recent application log" in payload["report"]
+
+
+def test_meeting_groups_are_removed(client: TestClient) -> None:
+    assert client.get("/api/groups").status_code == 404
+    assert client.post("/api/groups/share", json={}).status_code == 404
+    settings = client.get("/settings")
+    assert settings.status_code == 200
+    assert "group-settings" not in settings.text
+    assert "/static/js/groups.js" not in settings.text

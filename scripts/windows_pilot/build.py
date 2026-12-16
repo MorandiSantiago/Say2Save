@@ -23,9 +23,6 @@ def build(wheel: Path, output: Path, desktop: Path | None = None):
             "install.ps1",
             "start.bat",
             "LICENSE",
-            "scripts/meeting_sync.py",
-            "scripts/profile_package.py",
-            "scripts/meeting_package.py",
         )
     }
     for name in ("pilot-setup.ps1", "prepare-pilot.py", "requirements-windows.txt", "LEEME.txt"):

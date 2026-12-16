@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "meet2notes"
-version = "0.9.6"
+version = "0.9.7"
 description = "Private local AI meeting transcription, speaker diarization, and summaries."
 readme = { text = "Say2Save is a personal adaptation of Meet2Notes for local transcription, speaker recognition and meeting search.", content-type = "text/plain" }
 requires-python = ">=3.11"
@@ -111,11 +111,6 @@ Upstream = "https://github.com/estebanstifli/Meet2Notes"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/local_meeting_ai"]
-
-[tool.hatch.build.targets.wheel.force-include]
-"scripts/meeting_sync.py" = "scripts/meeting_sync.py"
-"scripts/meeting_package.py" = "scripts/meeting_package.py"
-"scripts/profile_package.py" = "scripts/profile_package.py"
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"

@@ -1,7 +1,7 @@
 Say2Save · Candidata para la prueba de Windows x64
 
 Para actualizar un piloto gráfico compatible, verificá la huella del ZIP nuevo
-y extraelo en otra carpeta. Terminá las tareas y la sincronización. Abrí
+y extraelo en otra carpeta. Terminá las tareas. Abrí
 Actualizar.bat desde la carpeta nueva e indicá la carpeta instalada anteriormente.
 Usá la instalación original al terminar. Conservá la copia privada de seguridad.
 Si se interrumpe el reemplazo, repetí Actualizar.bat antes de abrir la aplicación.

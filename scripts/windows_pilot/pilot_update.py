@@ -13,6 +13,12 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent
 PYTHON = ".venv/Scripts/python.exe"
 LOCK = "meet2notes.instance.lock"
+# Sólo se trasladan al respaldo al actualizar instalaciones anteriores.
+RETIRED = (
+    "scripts/meeting_sync.py",
+    "scripts/meeting_package.py",
+    "scripts/profile_package.py",
+)
 FILES = (
     "Instalar.exe",
     "Say2Save.exe",
@@ -24,9 +30,6 @@ FILES = (
     "requirements-windows.txt",
     "pilot-setup.ps1",
     "prepare-pilot.py",
-    "scripts/meeting_sync.py",
-    "scripts/meeting_package.py",
-    "scripts/profile_package.py",
     "Actualizar.bat",
     "actualizar.ps1",
     "pilot_update.py",
@@ -152,7 +155,7 @@ asyncio.run(smoke())
 def managed_files(old, new):
     version(old)
     version(new)
-    return [".venv", *FILES, "Meet2Notes.exe", old, new, "pilot-lock.json"]
+    return [".venv", *FILES, *RETIRED, "Meet2Notes.exe", old, new, "pilot-lock.json"]
 
 
 def restore(root, backup):

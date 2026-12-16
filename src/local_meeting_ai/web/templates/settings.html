@@ -88,20 +88,6 @@
           </section>
           <div class="settings-actions"><button class="button primary" type="submit">Save general settings</button></div>
         </form>
-        <section class="general-card group-settings" aria-labelledby="group-title">
-          <h3 id="group-title" data-i18n="groups.title"></h3>
-          <p data-i18n="groups.help"></p>
-          <p data-i18n="groups.privacy"></p>
-          <form id="group-form">
-            <label><span data-i18n="groups.name"></span><input name="groupName" required maxlength="64" autocomplete="off"></label>
-            <label><span data-i18n="groups.folder"></span><input name="directory" required autocomplete="off"></label>
-            <div class="settings-actions">
-              <button type="submit" class="button primary" value="create" data-i18n="groups.create"></button>
-              <button type="submit" class="button secondary" value="join" data-i18n="groups.join"></button>
-            </div>
-          </form>
-          <div id="group-list" aria-live="polite"></div>
-        </section>
         <section class="general-card mcp-clients-card" aria-labelledby="mcp-clients-title">
           <div class="general-card-heading">
             <span class="settings-icon engine-blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/><circle cx="12" cy="12" r="9"/></svg></span>
@@ -971,4 +957,4 @@
   </div>
 </dialog>
 {% endblock %}
-{% block scripts %}<script src="/static/js/audio-settings.js?v={{ asset_version }}" defer></script>{% if generation_available %}<script src="/static/js/ollama-settings.js?v={{ asset_version }}" defer></script>{% endif %}{% if generation_available or live_assistant_available %}<script src="/static/js/llm-presets.js?v={{ asset_version }}" defer></script>{% endif %}<script src="/static/js/settings.js?v={{ asset_version }}" defer></script><script src="/static/js/groups.js?v={{ asset_version }}" defer></script>{% endblock %}
+{% block scripts %}<script src="/static/js/audio-settings.js?v={{ asset_version }}" defer></script>{% if generation_available %}<script src="/static/js/ollama-settings.js?v={{ asset_version }}" defer></script>{% endif %}{% if generation_available or live_assistant_available %}<script src="/static/js/llm-presets.js?v={{ asset_version }}" defer></script>{% endif %}<script src="/static/js/settings.js?v={{ asset_version }}" defer></script>{% endblock %}

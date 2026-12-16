@@ -9,7 +9,6 @@
 <p align="center">
   <a href="https://github.com/MorandiSantiago/Say2Save/releases/latest">Descargar para Windows x64</a> ·
   <a href="docs/DISTRIBUCION_WINDOWS.md">Instalar o actualizar</a> ·
-  <a href="#compartir-con-tu-equipo">Compartir con tu equipo</a> ·
   <a href="LICENSE">Licencia MIT</a>
 </p>
 
@@ -52,16 +51,6 @@ También podés capturar el audio del sistema o combinarlo con el micrófono. El
 - **Biblioteca.** Buscá por título o por palabras de la transcripción. Usá etiquetas para organizar proyectos o elegí varias voces guardadas para encontrar reuniones en las que participaron todas esas personas.
 - **Consultas desde otras aplicaciones.** En **Configurar MCP** podés conectar un cliente compatible, como Claude Desktop o Codex, para consultar la biblioteca local en modo de solo lectura. Revisá qué datos puede enviar ese cliente a terceros.
 
-## Compartir con tu equipo
-
-Las reuniones quedan en tu biblioteca local hasta que decidís compartirlas. Podés pertenecer a varios grupos y elegir **un único grupo por reunión**.
-
-1. Prepará una carpeta vacía por equipo, fuera de la biblioteca. Compartila con permiso de lectura y escritura únicamente con las personas autorizadas.
-2. En **Configuración → General → Grupos de reuniones**, indicá un nombre y la ruta de la carpeta. Una persona elige **Crear grupo**. Las demás eligen **Unirme a un grupo** con la ruta de esa misma carpeta en su PC.
-3. En **Reuniones**, usá **Compartir con…** y confirmá el destino. Cuando la transcripción esté completa, Say2Save intercambiará el audio, el texto, las notas, las etiquetas y las correcciones mientras la aplicación esté abierta. Los demás equipos reciben la reunión procesada sin tener que transcribirla de nuevo.
-
-> **Antes de compartir**, comprobá los permisos de la carpeta. Say2Save depende del sistema de archivos o del servicio que uses para sincronizarla y no cifra los paquetes. Una vez confirmada la asignación, no podés cambiar de grupo. Pausar el intercambio no retira las copias entregadas. Los perfiles de voz guardados quedan en tu equipo, aunque el audio compartido contiene las voces de los participantes.
-
 ## Instalación y actualizaciones
 
 1. Descargá el ZIP para Windows x64 desde [la última versión de Say2Save](https://github.com/MorandiSantiago/Say2Save/releases/latest). Elegí el paquete del instalador en la sección **Assets**. El archivo **Source code** contiene el código fuente.
@@ -78,6 +67,6 @@ Antes de grabar o compartir una conversación, acordá con quienes participan qu
 
 ## Origen y licencia
 
-Say2Save es una adaptación independiente de [Meet2Notes](https://github.com/estebanstifli/Meet2Notes), basada en [esta revisión del proyecto original](https://github.com/estebanstifli/Meet2Notes/commit/b75077e588f5623d48d9c9bac05aa428b4257c52). El trabajo en S2S se centró en el uso presencial en español, la revisión de voces, el intercambio de reuniones entre grupos y la instalación y actualización en Windows.
+Say2Save es una adaptación independiente de [Meet2Notes](https://github.com/estebanstifli/Meet2Notes), basada en [esta revisión del proyecto original](https://github.com/estebanstifli/Meet2Notes/commit/b75077e588f5623d48d9c9bac05aa428b4257c52). El trabajo en S2S se centró en el uso presencial en español, la revisión de voces, la búsqueda en la biblioteca local y la instalación y actualización en Windows.
 
 El código conserva la [licencia MIT y el aviso de copyright original](LICENSE). Los [componentes de terceros](docs/COMPONENTES.md) tienen sus propios términos.

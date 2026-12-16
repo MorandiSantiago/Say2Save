@@ -14,7 +14,6 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from local_meeting_ai import __version__
-from local_meeting_ai.api.groups import GroupSync, register_groups
 from local_meeting_ai.api.library_routes import router as library_router
 from local_meeting_ai.api.live_assistant_routes import router as live_assistant_router
 from local_meeting_ai.api.routes import post_meeting_router
@@ -70,8 +69,6 @@ def create_app(
         audio_range_exporter=audio_range_exporter,
     )
 
-    group_sync = GroupSync(container)
-
     @asynccontextmanager
     async def lifespan(lifespan_app: FastAPI) -> AsyncIterator[None]:
         logger.info("Starting Say2Save services")
@@ -121,12 +118,9 @@ def create_app(
                 resolved_settings.host,
                 resolved_settings.port,
             )
-            group_sync.thread.start()
             yield
         finally:
             logger.info("Stopping Say2Save services")
-            if group_sync.thread.is_alive():
-                await asyncio.to_thread(group_sync.shutdown)
             await container.capture_service.shutdown()
             await container.live_assistant_service.shutdown()
             await container.queue.stop()
@@ -152,7 +146,6 @@ def create_app(
         redoc_url=None,
         lifespan=lifespan,
     )
-    register_groups(app, group_sync)
     app.state.container = container
     app.state.background_tasks = set()
     app.state.request_shutdown = None

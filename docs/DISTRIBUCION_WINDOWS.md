@@ -12,7 +12,7 @@ La instalación descarga Python 3.12.10, FFmpeg y FFprobe, WebView2 SDK, paquete
 
 ## Actualización
 
-Estas instrucciones se aplican a instalaciones gráficas compatibles de Say2Save desde la versión 0.9.4. Cerrá la aplicación y la sincronización. Guardá una copia de toda la carpeta de datos. Desde el paquete nuevo extraído por separado, ejecutá **Actualizar.bat** e indicá la carpeta de la instalación existente. Si se interrumpe, repetí el comando y seguí el mensaje de recuperación. Verificá que puedas abrir las reuniones y reproducir sus audios antes de descartar respaldos.
+Estas instrucciones se aplican a instalaciones gráficas compatibles de Say2Save desde la versión 0.9.4. Cerrá la aplicación. Guardá una copia de toda la carpeta de datos. Desde el paquete nuevo extraído por separado, ejecutá **Actualizar.bat** e indicá la carpeta de la instalación existente. Si se interrumpe, repetí el comando y seguí el mensaje de recuperación. Verificá que puedas abrir las reuniones y reproducir sus audios antes de descartar respaldos.
 
 ## Compilar desde el código
 
@@ -21,8 +21,8 @@ Desde la raíz del repositorio, con PowerShell en Windows x64, Python 3.12, el c
 ```powershell
 uv build --wheel --out-dir dist
 powershell.exe -NoProfile -File scripts/windows_pilot/build-desktop.ps1 -Output dist/desktop
-python scripts/windows_pilot/build.py dist/meet2notes-0.9.6-py3-none-any.whl dist/Say2Save-0.9.6-win64.zip --desktop dist/desktop
-Get-FileHash dist/Say2Save-0.9.6-win64.zip -Algorithm SHA256
+python scripts/windows_pilot/build.py dist/meet2notes-0.9.7-py3-none-any.whl dist/Say2Save-0.9.7-win64.zip --desktop dist/desktop
+Get-FileHash dist/Say2Save-0.9.7-win64.zip -Algorithm SHA256
 ```
 
 La rueda conserva el identificador técnico de Meet2Notes por compatibilidad. Los hashes de cada compilación pueden variar. El archivo [requirements-windows.txt](../scripts/windows_pilot/requirements-windows.txt) fija las dependencias del entorno principal. El [preparador](../scripts/windows_pilot/prepare-pilot.py) configura los modelos y el entorno adicional de diarización. Consultá los [componentes externos](COMPONENTES.md).
