@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Meetings · Say2Save{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="/static/css/library.css?v={{ asset_version }}">
+<link rel="stylesheet" href="/static/css/meetings.css?v={{ asset_version }}">
+{% if post_meeting_assistant_enabled %}
+<link rel="stylesheet" href="/static/css/post-meeting-assistant.css?v={{ asset_version }}">
+{% endif %}
+{% endblock %}
+{% block content %}
+<div class="page meetings-library-page say2save-library">
+  <header class="say2save-library-header">
+    <h1 data-i18n="say2save.library_title">Meeting library</h1>
+    <div class="say2save-library-actions">
+      <button class="button secondary" type="button" data-open-import>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 14v5h14v-5"/></svg>
+        <span data-i18n="import.action">Import recording</span>
+      </button>
+      <a class="button primary" href="/?new=1">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span data-i18n="nav.new_meeting">New meeting</span>
+      </a>
+    </div>
+    {% include "_theme_toggle.html" %}
+  </header>
+
+  <section class="meetings-library panel">
+    <header class="meetings-library-toolbar">
+      <div>
+        <h2><span id="visible-meeting-count">{{ meeting_count }}</span> <span id="visible-meeting-label">saved meetings</span></h2>
+      </div>
+      {% if post_meeting_assistant_enabled %}
+      <button class="button secondary" type="button" data-open-post-meeting-assistant>
+        <span data-i18n="nav.prompt">Prompt</span>
+      </button>
+      {% endif %}
+    </header>
+
+    <div class="library-controls">
+      <label><span data-i18n="library.search_label">Search the library</span><input id="library-query" type="search" maxlength="300" placeholder="Search titles and spoken words" data-i18n-placeholder="say2save.library_search"></label>
+      <label><span data-i18n="library.search_in">Search in</span><select id="library-scope"><option value="all" data-i18n="say2save.search_all">Titles and transcripts</option><option value="title" data-i18n="say2save.search_titles">Titles and descriptions</option><option value="transcript" data-i18n="say2save.search_transcripts">Transcripts only</option></select></label>
+      <label><span data-i18n="library.tag">Tag</span><select id="library-tag"><option value="" data-i18n="library.all_tags">All tags</option></select></label>
+    </div>
+    <p class="library-search-help" data-i18n="library.search_help">Find spoken words in completed transcripts. Results link to the matching moment; no AI model is needed.</p>
+    <div class="meetings-library-list" id="meeting-library-list" aria-live="polite">
+      {% for meeting in meetings %}
+      <article class="library-result"><header><div>
+        <h3><a href="/?meeting={{ meeting.id }}">{{ meeting.title }}</a></h3>
+        <small data-local-time="{{ meeting.meeting_date }}">{{ meeting.meeting_date[:16] }}{% if meeting.audio_deleted_at %} · Audio deleted{% endif %}</small>
+      </div></header><div class="meeting-tags">{% for tag in meeting.tags %}<span class="meeting-tag">{{ tag.name }}</span>{% endfor %}</div></article>
+      {% else %}<p class="library-message">No saved meetings yet</p>{% endfor %}
+    </div>
+    <nav class="library-pagination" aria-label="Library pages" data-i18n-aria-label="say2save.library_pages"><button type="button" class="button secondary" id="library-prev" data-i18n="say2save.previous">Previous</button><span id="library-page"></span><button type="button" class="button secondary" id="library-next" data-i18n="say2save.next">Next</button></nav>
+  </section>
+</div>
+{% if post_meeting_assistant_enabled %}
+  {% set post_assistant_context = 'library' %}
+  {% include "_post_meeting_assistant.html" %}
+{% endif %}
+{% include "_tags.html" %}
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/tags.js?v={{ asset_version }}" defer></script>
+<script src="/static/js/meetings.js?v={{ asset_version }}" defer></script>
+{% if post_meeting_assistant_enabled %}
+<script src="/static/js/post-meeting-assistant.js?v={{ asset_version }}" defer></script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Speakers · Say2Save{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/meetings.css?v={{ asset_version }}"><link rel="stylesheet" href="/static/css/speakers.css?v={{ asset_version }}">{% endblock %}
+{% block content %}
+<div class="page meetings-library-page speakers-page">
+  <header class="meetings-page-header">
+    <div class="workspace-heading"><span class="workspace-icon"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="10" r="2.5"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0M14 19.5a4 4 0 0 1 6.5-3.1"/></svg></span><div><h1>Speakers</h1><p>Remember voices once and find the meetings where they participated.</p></div></div>
+    <div class="page-header-actions">{% include "_theme_toggle.html" %}<a class="icon-button" href="/settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="m19.4 15 .1.1-1.8 3.1-.2-.1a2 2 0 0 0-2.4.3l-.6.4a2 2 0 0 0-.9 2.2v.2H10V21a2 2 0 0 0-.9-2.2l-.6-.4a2 2 0 0 0-2.4-.3l-.2.1-1.8-3.1.1-.1a2 2 0 0 0 1-2v-.8a2 2 0 0 0-1-2l-.1-.1L5.9 7l.2.1a2 2 0 0 0 2.4-.3l.6-.4A2 2 0 0 0 10 4.2V4h3.6v.2a2 2 0 0 0 .9 2.2l.6.4a2 2 0 0 0 2.4.3l.2-.1 1.8 3.1-.1.1a2 2 0 0 0-1 2v.8a2 2 0 0 0 1 2Z"/></svg></a></div>
+  </header>
+  <div class="settings-tabs speakers-tabs" role="tablist"><button class="active" data-speaker-tab="directory">Voice directory</button><button data-speaker-tab="meetings">Meeting finder</button></div>
+  <section class="panel speaker-panel" data-speaker-panel="directory">
+    <header class="speaker-directory-head"><div><h2>Saved voices</h2><p>Saved voice samples are used to recognize people in future meetings.</p></div><button class="button primary" id="add-speaker-profile">Add voice sample</button></header>
+    <div class="speaker-profile-list" id="speaker-profile-list"></div>
+  </section>
+  <section class="panel speaker-panel" data-speaker-panel="meetings" hidden>
+    <header class="speaker-directory-head"><div><h2>Find meetings by speaker</h2><p>Select one or more saved voices. Results include every selected person.</p></div></header>
+    <div class="speaker-filter-options" id="speaker-filter-options"></div><div class="speaker-meeting-results" id="speaker-meeting-results"></div>
+  </section>
+</div>
+<dialog class="modal" id="speaker-profile-dialog" aria-labelledby="speaker-profile-title">
+  <form class="modal-panel" id="speaker-profile-form">
+    <div class="modal-header">
+      <div>
+        <span class="eyebrow">Voice directory</span>
+        <h2 id="speaker-profile-title">Add a saved voice</h2>
+        <p data-i18n="speakers.sample_intro">Import an audio file or record one person speaking.</p>
+      </div>
+      <button type="button" class="icon-button close-button" data-close-speaker-profile aria-label="Close" data-i18n-aria-label="common.close">×</button>
+    </div>
+    <label class="field">
+      <span>Speaker name</span>
+      <input name="name" maxlength="100" required autofocus placeholder="e.g. Ana García">
+    </label>
+    <fieldset class="speaker-sample-source">
+      <legend data-i18n="speakers.sample_source">Sample source</legend>
+      <label><input type="radio" name="sample_source" value="file" checked> <span data-i18n="speakers.sample_import">Import WAV or MP3</span></label>
+      <label><input type="radio" name="sample_source" value="microphone"> <span data-i18n="speakers.sample_record">Record with a microphone</span></label>
+    </fieldset>
+    <label class="drop-zone compact" id="speaker-sample-file">
+      <input name="file" type="file" accept=".wav,.mp3" multiple required>
+      <strong data-i18n="speakers.choose_samples">Choose one or two WAV or MP3 files</strong>
+      <small data-i18n="speakers.sample_pair_hint">With permission, select two different recordings of the same person together (1.5 seconds to 5 minutes each). Both takes are saved together.</small>
+      <span id="speaker-file-selection" aria-live="polite"></span>
+    </label>
+    <div class="speaker-sample-recording" id="speaker-sample-recording" hidden>
+      <label class="field">
+        <span data-i18n="speakers.microphone">Microphone</span>
+        <select id="speaker-sample-microphone" disabled>
+          <option value="" data-i18n="speakers.default_microphone">Default microphone</option>
+        </select>
+      </label>
+      <p class="muted" data-i18n="speakers.recording_hint">Speak clearly for 15–60 seconds without music or other voices.</p>
+      <label class="speaker-sample-consent">
+        <input type="checkbox" id="speaker-sample-consent" disabled>
+        <span data-i18n="speakers.microphone_consent">The person agrees to be recorded and to have their voice sample saved on this computer for recognition in future meetings.</span>
+      </label>
+      <div class="speaker-sample-controls">
+        <button type="button" class="button secondary" id="speaker-sample-start" data-i18n="speakers.record_start" disabled>Start recording</button>
+        <button type="button" class="button secondary" id="speaker-sample-stop" data-i18n="speakers.record_stop" hidden>Stop recording</button>
+        <time id="speaker-sample-duration" aria-label="Recording duration" data-i18n-aria-label="speakers.record_duration" datetime="PT0S">00:00</time>
+      </div>
+      <div id="speaker-sample-review" hidden>
+        <p id="speaker-sample-preview-label" data-i18n="speakers.record_preview">Listen to the sample</p>
+        <audio id="speaker-sample-preview" aria-labelledby="speaker-sample-preview-label" controls controlslist="nodownload noremoteplayback" disableremoteplayback preload="none"></audio>
+        <button type="button" class="button secondary" id="speaker-sample-repeat" data-i18n="speakers.record_again">Record again</button>
+      </div>
+    </div>
+    <p class="muted speaker-sample-feedback" id="speaker-sample-status" role="status"></p>
+    <p class="speaker-sample-feedback danger" id="speaker-sample-error" role="alert"></p>
+    <div class="modal-actions">
+      <button type="button" class="button secondary" data-close-speaker-profile>Cancel</button>
+      <button class="button primary" type="submit">Save voice</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="modal compact-modal" id="delete-speaker-profile-dialog" aria-labelledby="delete-speaker-profile-title">
+  <form class="modal-panel" id="delete-speaker-profile-form">
+    <div class="modal-header">
+      <div><h2 id="delete-speaker-profile-title" data-i18n="identity.delete_title">Delete saved voice</h2>
+      <p data-i18n="identity.delete_description">This removes the saved audio sample and disables future recognition for this profile. Choose what to do with its old labels.</p></div>
+    </div>
+    <p id="delete-speaker-profile-name"></p>
+    <fieldset class="speaker-sample-source">
+      <label><input type="radio" name="history" value="keep" checked> <span data-i18n="identity.keep_history">Keep previous names</span></label>
+      <label><input type="radio" name="history" value="clear"> <span data-i18n="identity.clear_history">Replace names with generic labels</span></label>
+    </fieldset>
+    <p id="delete-speaker-profile-error" role="alert"></p>
+    <div class="modal-actions">
+      <button type="button" class="button secondary" id="cancel-delete-speaker-profile" data-i18n="common.cancel">Cancel</button>
+      <button type="submit" class="button danger" data-i18n="identity.delete_confirm">Delete voice</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/speakers.js?v={{ asset_version }}" defer></script>
+<script src="/static/js/speaker-profile-form.js?v={{ asset_version }}" defer></script>
+{% endblock %}
