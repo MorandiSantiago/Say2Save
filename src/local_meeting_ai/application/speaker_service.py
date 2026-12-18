@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import re
+import threading
+import wave
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -20,7 +23,13 @@ from local_meeting_ai.domain.errors import (
     ValidationError,
 )
 from local_meeting_ai.domain.protocols import AudioNormalizer, AudioRangeExporter
-from local_meeting_ai.domain.voice_samples import join_samples
+from local_meeting_ai.domain.voice_samples import (
+    MAX_VOICE_TAKES,
+    extra_samples,
+    grouped_speech,
+    join_samples,
+    sample_boundary,
+)
 from local_meeting_ai.infrastructure.database.repositories import (
     MeetingRepository,
     RecordingRepository,
@@ -53,6 +62,7 @@ class SpeakerService:
         self.exporter = exporter
         self.normalizer = normalizer
         self.profiles = profiles
+        self._sample_lock = threading.RLock()
 
     def profiles_list(self, search: str | None = None) -> list[SpeakerProfile]:
         return self.profiles.list(search=search)
@@ -74,12 +84,20 @@ class SpeakerService:
         return profile
 
     def delete_profile(self, profile_id: int, *, clear_history: bool = False) -> None:
+        with self._sample_lock:
+            self._delete_profile(profile_id, clear_history=clear_history)
+
+    def _delete_profile(self, profile_id: int, *, clear_history: bool) -> None:
         profile = self.profiles.get(profile_id)
         root = (self.storage.paths.root / "speaker_profiles").resolve()
         sample = Path(profile.sample_path) if profile and profile.sample_path else (
             root / f"voice-{profile_id}.wav"
         )
         samples = [sample] if profile else [sample, *root.glob(f"voice-{profile_id}.pair-*.wav")]
+        if sample.resolve().is_relative_to(root):
+            samples.extend(extra_samples(sample).values())
+        samples.extend(root.glob(f"voice-{profile_id}.extra-*.wav"))
+        samples.extend(root.glob(f"voice-{profile_id}.pair-*.extra-*.wav"))
         paths = [
             path for item in samples for path in (item, voiceprint_cache_path(item))
             if path.resolve().is_relative_to(root)
@@ -89,7 +107,7 @@ class SpeakerService:
         elif not any(path.is_file() for path in paths):
             raise NotFoundError("Saved voice not found")
         try:
-            for path in paths:
+            for path in set(paths):
                 path.unlink(missing_ok=True)
         except OSError as error:
             raise CapabilityUnavailableError(
@@ -99,7 +117,8 @@ class SpeakerService:
     def set_identity(
         self, transcription_id: int, speaker_id: int, profile_id: int | None,
     ) -> Speaker:
-        speaker = self.profiles.set_speaker_identity(transcription_id, speaker_id, profile_id)
+        with self._sample_lock:
+            speaker = self.profiles.set_speaker_identity(transcription_id, speaker_id, profile_id)
         if speaker is None:
             raise NotFoundError("Speaker does not belong to this transcription")
         return speaker
@@ -113,6 +132,68 @@ class SpeakerService:
         if not path.is_relative_to(profile_root) or not path.is_file():
             raise NotFoundError("Saved voice sample not found")
         return path
+
+    def additional_take(
+        self, transcription_id: int, speaker_id: int, profile_id: int,
+        *, confirm_digest: str | None = None,
+    ) -> tuple[bytes, str]:
+        with self._sample_lock:
+            version = self.transcriptions.get(transcription_id)
+            speaker = self.transcriptions.get_speaker(speaker_id)
+            if (not version or not speaker or version.meeting_id != speaker.meeting_id
+                    or not speaker.identity_manual or speaker.profile_id != profile_id):
+                raise ValidationError("Confirmá primero la identidad del hablante.")
+            original = self.profile_sample(profile_id)
+            extras = extra_samples(original)
+            if version.meeting_id in extras:
+                raise ValidationError("Ya guardaste una muestra de esta reunión.")
+            if len(extras) + 1 + int(sample_boundary(original) is not None) >= MAX_VOICE_TAKES:
+                raise ValidationError(
+                    "El perfil ya tiene tres tomas. Podés quitar una en Hablantes."
+                )
+            recording = self._recording_for_version(version)
+            turns = [
+                DiarizationSegment(t.start_ms, t.end_ms, t.speaker_id)
+                for t in self.transcriptions.speaker_turns(transcription_id)
+            ]
+            # Never include a block manually excluded or attributed to another person.
+            turns.extend(
+                DiarizationSegment(s.start_ms, s.end_ms, -1)
+                for s in self.transcriptions.segments(transcription_id)
+                if s.metadata.get("speaker_manual") and s.speaker_id != speaker_id
+            )
+            ranges = exclusive_ranges(turns).get(speaker_id, [])
+            try:
+                with wave.open(recording.local_path, "rb") as audio:
+                    data = grouped_speech(audio, ranges)
+            except (OSError, EOFError, wave.Error) as exc:
+                raise ValidationError("No se pudo leer el audio de la reunión.") from exc
+            if not data:
+                raise ValidationError("Not enough isolated speech to save this voice")
+            digest = hashlib.sha256(data).hexdigest()
+            if confirm_digest is not None:
+                if digest != confirm_digest:
+                    raise ValidationError("El audio cambió. Volvé a escuchar la muestra.")
+                destination = original.with_suffix(f".extra-{version.meeting_id}.wav")
+                try:
+                    with destination.open("xb") as output:
+                        try:
+                            output.write(data)
+                            output.flush()
+                        except OSError:
+                            output.close()
+                            destination.unlink(missing_ok=True)
+                            raise
+                except OSError as exc:
+                    raise CapabilityUnavailableError("No se pudo guardar la muestra.") from exc
+            return data, digest
+
+    def remove_take(self, profile_id: int, meeting_id: int) -> None:
+        with self._sample_lock:
+            path = extra_samples(self.profile_sample(profile_id)).get(meeting_id)
+            if path is None:
+                raise NotFoundError("Saved voice sample not found")
+            path.unlink()
 
     async def create_profile_from_speaker(
         self, transcription_id: int, speaker_id: int, *,

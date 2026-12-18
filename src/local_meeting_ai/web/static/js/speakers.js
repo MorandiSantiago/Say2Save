@@ -20,7 +20,7 @@
     list.innerHTML = profiles.length ? profiles.map(p => {
       const meetings = t(p.meeting_count === 1 ? "identity.voice_count_one" : "identity.voice_count",
         { count: p.meeting_count });
-      return `<article class="saved-voice"><span class="saved-voice-mark">${escape(p.name[0]?.toUpperCase() || "V")}</span><div><strong>${escape(p.name)}</strong><small>${escape(t("identity.profile_ref", p))} · ${escape(meetings)}</small></div><div class="saved-voice-actions"><button class="text-button" data-play-profile="${p.id}" aria-pressed="${p.id === playingProfileId}" title="${p.id === playingProfileId ? "Stop" : "Play saved voice"}">${icon(p.id === playingProfileId ? "stop" : "play")} ${p.id === playingProfileId ? "Stop" : "Play"}</button><button class="text-button" data-rename="${p.id}">${icon("rename")} Rename</button><button class="text-button danger" data-delete="${p.id}">${icon("delete")} Delete</button></div></article>`;
+      return `<article class="saved-voice"><span class="saved-voice-mark">${escape(p.name[0]?.toUpperCase() || "V")}</span><div><strong>${escape(p.name)}</strong><small>${escape(t("identity.profile_ref", p))} · ${escape(meetings)}</small></div><div class="saved-voice-actions"><button class="text-button" data-play-profile="${p.id}" aria-pressed="${p.id === playingProfileId}" title="${p.id === playingProfileId ? "Stop" : "Play saved voice"}">${icon(p.id === playingProfileId ? "stop" : "play")} ${p.id === playingProfileId ? "Stop" : "Play"}</button><button class="text-button" data-takes="${p.id}">${escape(t("takes.list"))}</button><button class="text-button" data-rename="${p.id}">${icon("rename")} Rename</button><button class="text-button danger" data-delete="${p.id}">${icon("delete")} Delete</button></div></article>`;
     }).join("") : `<div class="result-empty"><strong>No saved voices yet</strong><span>Remember a speaker from a meeting or add a voice sample.</span></div>`;
     options.innerHTML = profiles.length ? profiles.map(p => `<label><input type="checkbox" value="${p.id}"><span>${escape(t("identity.profile_option", p))}</span></label>`).join("") : `<span class="muted">Save a voice first to filter meetings.</span>`;
     results.innerHTML = `<div class="result-empty"><strong>Select speakers</strong><span>Choose one or more people above to search their meetings.</span></div>`;
@@ -37,6 +37,42 @@
   async function toggleVoice(profileId) { if (playingProfileId === profileId && !voiceAudio.paused) { stopVoice(); return; } voiceAudio.pause(); voiceAudio.src = `/api/speaker-profiles/${profileId}/audio`; playingProfileId = profileId; try { await voiceAudio.play(); syncPlaybackControls(); } catch { playingProfileId = null; syncPlaybackControls(); alert(t("speakers.play_error")); } }
   voiceAudio.addEventListener("ended", () => { playingProfileId = null; syncPlaybackControls(); });
   voiceAudio.addEventListener("error", () => { if (playingProfileId !== null) { playingProfileId = null; syncPlaybackControls(); } });
+  async function manageTakes(profile) {
+    const dialog = document.querySelector("#manage-takes");
+    const list = document.querySelector("#manage-takes-list");
+    const endpoint = `/api/speaker-profiles/${profile.id}/takes`;
+    const ids = await api(endpoint);
+    stopVoice();
+    document.querySelector("#manage-takes-title").textContent = `${t("takes.list")} · ${profile.name}`;
+    list.innerHTML = ids.map(id => `<div>
+      <strong>${escape(t("takes.source", { id }))}</strong>
+      <audio controls preload="none" src="${endpoint}/${id}"></audio>
+      <button type="button" class="text-button danger" data-remove-take="${id}">${escape(t("takes.remove"))}</button>
+    </div>`).join("");
+    if (!ids.length) list.textContent = t("takes.none");
+    list.onclick = async event => {
+      const button = event.target.closest("[data-remove-take]");
+      if (!button || !confirm(t("takes.ask"))) return;
+      button.disabled = true;
+      try {
+        await api(`${endpoint}/${button.dataset.removeTake}`, {
+          method: "DELETE", mode: "same-origin", referrerPolicy: "same-origin",
+        });
+        button.parentElement.querySelector("audio").pause();
+        button.parentElement.remove();
+        if (!list.children.length) list.textContent = t("takes.none");
+      } catch (error) {
+        button.disabled = false;
+        alert(error.message);
+      }
+    };
+    dialog.onclose = () => {
+      list.querySelectorAll("audio").forEach(audio => audio.pause());
+      list.replaceChildren();
+    };
+    dialog.showModal();
+  }
+
   async function renameProfile(profile) {
     const name = prompt(t("identity.rename_prompt"), profile.name)?.trim();
     if (!name || name === profile.name) return;
@@ -56,6 +92,12 @@
   }
 
   document.addEventListener("click", async (event) => {
+    const manage = event.target.closest("[data-takes]");
+    if (manage) {
+      const profile = profiles.find(item => item.id === Number(manage.dataset.takes));
+      if (profile) await manageTakes(profile).catch(error => alert(error.message));
+      return;
+    }
     const play = event.target.closest("[data-play-profile]");
     const rename = event.target.closest("[data-rename]");
     const del = event.target.closest("[data-delete]");

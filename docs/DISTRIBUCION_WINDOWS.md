@@ -21,8 +21,8 @@ Desde la raíz del repositorio, con PowerShell en Windows x64, Python 3.12, el c
 ```powershell
 uv build --wheel --out-dir dist
 powershell.exe -NoProfile -File scripts/windows_pilot/build-desktop.ps1 -Output dist/desktop
-python scripts/windows_pilot/build.py dist/meet2notes-0.9.7-py3-none-any.whl dist/Say2Save-0.9.7-win64.zip --desktop dist/desktop
-Get-FileHash dist/Say2Save-0.9.7-win64.zip -Algorithm SHA256
+python scripts/windows_pilot/build.py dist/meet2notes-0.9.8-py3-none-any.whl dist/Say2Save-0.9.8-win64.zip --desktop dist/desktop
+Get-FileHash dist/Say2Save-0.9.8-win64.zip -Algorithm SHA256
 ```
 
 La rueda conserva el identificador técnico de Meet2Notes por compatibilidad. Los hashes de cada compilación pueden variar. El archivo [requirements-windows.txt](../scripts/windows_pilot/requirements-windows.txt) fija las dependencias del entorno principal. El [preparador](../scripts/windows_pilot/prepare-pilot.py) configura los modelos y el entorno adicional de diarización. Consultá los [componentes externos](COMPONENTES.md).

@@ -7,6 +7,8 @@ from typing import Any
 
 from local_meeting_ai.domain.diarization import exclusive_ranges as exclusive_ranges
 
+DEFAULT_MATCH_THRESHOLD = 0.72
+FRAGMENT_VOTE_THRESHOLD = 0.67
 INITIAL_FRAGMENTS = 5
 MAX_FRAGMENTS = 10
 FRAGMENT_MS = 6000
@@ -80,7 +82,9 @@ def identify(vectors: list[Any], profiles: list[Any], threshold: float) -> tuple
     best = float(scores[winner])
     gap = best - float(np.partition(scores, -2)[-2]) if len(profiles) > 1 else 1.0
     per_fragment = np.stack(vectors) @ matrix.T
-    votes = sum(int(np.argmax(row)) == winner and float(row[winner]) >= threshold
+    # Short fragments vary more than the centroid. Preserve explicit custom thresholds.
+    vote_threshold = FRAGMENT_VOTE_THRESHOLD if threshold == DEFAULT_MATCH_THRESHOLD else threshold
+    votes = sum(int(np.argmax(row)) == winner and float(row[winner]) >= vote_threshold
                 for row in per_fragment)
     accepted = best >= threshold and gap >= 0.04 and votes >= math.ceil(len(vectors) * 0.6)
     return (winner if accepted else None), (not accepted and best >= threshold - 0.1)

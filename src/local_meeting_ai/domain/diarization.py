@@ -10,7 +10,9 @@ from typing import Any
 from local_meeting_ai.domain.entities import DiarizationSegment, TranscriptSegment
 
 
-def exclusive_ranges(turns: Sequence[DiarizationSegment]) -> dict[int, list[tuple[int, int]]]:
+def exclusive_ranges(
+    turns: Sequence[DiarizationSegment], *, overlaps: list[tuple[int, int]] | None = None,
+) -> dict[int, list[tuple[int, int]]]:
     """Return the ranges where exactly one group is speaking."""
     events: dict[int, list[tuple[int, int]]] = defaultdict(list)
     for turn in turns:
@@ -28,6 +30,8 @@ def exclusive_ranges(turns: Sequence[DiarizationSegment]) -> dict[int, list[tupl
                 ranges[-1] = (ranges[-1][0], instant)
             else:
                 ranges.append((previous, instant))
+        if overlaps is not None and instant > previous and len(active) > 1:
+            overlaps.append((previous, instant))
         for speaker, delta in changes:
             count = active.get(speaker, 0) + delta
             if count:
@@ -49,11 +53,13 @@ class AttributedRun:
 
 class SpeakerTimeline:
     def __init__(self, turns: Sequence[DiarizationSegment]) -> None:
+        self.overlaps: list[tuple[int, int]] = []
         self.ranges = sorted(
             (start, end, speaker)
-            for speaker, ranges in exclusive_ranges(turns).items()
+            for speaker, ranges in exclusive_ranges(turns, overlaps=self.overlaps).items()
             for start, end in ranges
         )
+        self.overlap_ends = [end for _, end in self.overlaps]
         self.ends = [end for _, end, _ in self.ranges]
 
     def _word_speaker(self, start_ms: int, end_ms: int) -> int | None:
@@ -67,6 +73,17 @@ class SpeakerTimeline:
             if 2 * covered[speaker] > end_ms - start_ms:
                 return speaker
             index += 1
+        # A word timestamp can include the pause before speech resumes. Only
+        # recover its label if a single voice continues beyond the word.
+        duration = end_ms - start_ms
+        if len(covered) == 1 and duration <= 1500:
+            speaker, speech_ms = next(iter(covered.items()))
+            overlap = bisect_right(self.overlap_ends, start_ms)
+            if overlap < len(self.overlaps) and self.overlaps[overlap][0] < end_ms:
+                return None
+            if (speech_ms >= 80 and speech_ms * 100 >= duration * 15
+                    and self.ranges[index - 1][1] >= end_ms + 200):
+                return speaker
         return None
 
     def attribute(self, segment: TranscriptSegment) -> list[AttributedRun] | None:

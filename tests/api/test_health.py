@@ -62,7 +62,11 @@ def test_health_and_capabilities_are_explicit(client: TestClient) -> None:
 def test_web_pages_and_security_headers(client: TestClient) -> None:
     response = client.get("/")
     assert response.status_code == 200
-    assert "media-src" not in response.headers["Content-Security-Policy"]
+    assert "media-src 'self' blob:" in response.headers["Content-Security-Policy"]
+    assert 'id="extra-take"' in response.text
+    assert "media-src" not in client.get("/settings").headers["Content-Security-Policy"]
+    detail = client.get("/meetings/1/transcript")
+    assert "media-src 'self' blob:" in detail.headers["Content-Security-Policy"]
     assert "Transcription" in response.text
     assert 'id="start-transcription"' in response.text
     assert 'id="transcription-title-display"' in response.text
@@ -121,7 +125,7 @@ def test_web_pages_and_security_headers(client: TestClient) -> None:
         assert "data-open-post-meeting-assistant" not in page.text
         assert "post-meeting-assistant.js" not in page.text
         assert "quick-actions.js" not in page.text
-        assert 'href="/settings#mcp-clients-title"' in page.text
+        assert 'href="/settings" title="Settings" data-i18n-title="say2save.settings"' in page.text
     assert client.get("/prompt").status_code == 404
     assert client.post("/api/prompt", json={"question": "Test"}).status_code == 404
     assert client.post("/api/prompt/stream", json={"question": "Test"}).status_code == 404
@@ -161,7 +165,13 @@ def test_web_pages_and_security_headers(client: TestClient) -> None:
     assert 'id="transcription-technical-options">' in settings.text
     assert 'id="speaker-technical-options">' in settings.text
     assert 'id="local-rag-options">' in settings.text
-    assert 'id="mcp-enabled"' in settings.text
+    assert 'data-settings-tab="mcp"' in settings.text
+    assert settings.text.count('id="mcp-enabled"') == 1
+    mcp_panel = settings.text.split('id="mcp" role="tabpanel"', 1)[1]
+    mcp_panel = mcp_panel.split('id="rag" role="tabpanel"', 1)[0]
+    assert 'id="mcp-enabled"' in mcp_panel
+    assert 'id="mcp-codex-config"' in mcp_panel
+    assert 'id="mcp-claude-config"' in mcp_panel
     for section in ("ai-engine", "live-assistant", "note-formats", "webhooks", "plugins"):
         assert f'data-settings-tab="{section}"' not in settings.text
     for control in ("rag-litellm-basic", "rag-custom-gguf-basic", "rag-vector-store"):
@@ -224,7 +234,13 @@ def test_activity_feed_is_incremental(client: TestClient) -> None:
     assert entries[-1]["level"] == "error"
 
     incremental = client.get(f"/api/activity?after={entries[-2]['id']}")
-    assert [entry["message"] for entry in incremental.json()] == ["Audio source disconnected"]
+    # The first GET can itself log a slow HTTP request on a busy machine.
+    updates = incremental.json()
+    assert updates[0] == entries[-1]
+    assert updates[0]["message"] == "Audio source disconnected"
+    assert all(entry["id"] > entries[-2]["id"] for entry in updates)
+    assert all(entry["message"].startswith("Slow HTTP request: GET /api/activity ")
+               for entry in updates[1:])
 
 
 def test_diagnostic_report_continues_and_is_shareable(client: TestClient) -> None:

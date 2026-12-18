@@ -360,6 +360,7 @@
   }
 
   function activateSettingsTab(tabId, updateHash = false) {
+    if (tabId === "mcp-clients-title") tabId = "mcp";
     const transcriptionSetup = tabId === "transcription-technical-options";
     const requested = settingsTabs.find((tab) =>
       tab.dataset.settingsTab === (transcriptionSetup ? "transcription-engine" : tabId));
@@ -385,27 +386,44 @@
     $("#save-state").innerHTML = `<i></i> ${message}`;
   }
 
-  function populateLanguages(codes, selected) {
+  function populateLanguages(codes, selected, expanded = false) {
     const select = $("#fw-language");
-    const displayNames = typeof Intl.DisplayNames === "function"
-      ? new Intl.DisplayNames([document.documentElement.lang || "en"], { type: "language" })
+    const toggle = $("#fw-more-languages");
+    const locale = document.documentElement.lang || "en";
+    const names = typeof Intl.DisplayNames === "function"
+      ? new Intl.DisplayNames([locale], { type: "language" })
       : null;
-    const languages = (codes || []).map((code) => {
-      let name = code.toUpperCase();
+    const available = new Set(codes || []);
+    const common = ["es", "en", "pt", "fr", "it", "de"].filter(code => available.has(code));
+    const label = (code) => {
       try {
-        name = displayNames?.of(code) || name;
+        const name = names?.of(code) || code.toUpperCase();
+        return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
       } catch {
-        // Some browsers may not know a valid Whisper language code.
+        return code.toUpperCase();
       }
-      return { code, name };
-    }).sort((left, right) => left.name.localeCompare(right.name));
-
-    select.replaceChildren(new Option("Auto detect · recommended", ""));
-    languages.forEach(({ code, name }) => {
-      select.add(new Option(`${name} · ${code}`, code));
-    });
+    };
+    const options = expanded
+      ? [...available].sort((a, b) => label(a).localeCompare(label(b), locale))
+      : [...common];
+    if (selected && !options.includes(selected)) options.push(selected);
+    select.replaceChildren(...options.map(code => new Option(label(code), code)));
+    select.add(new Option(t("settings.language_auto"), ""));
     select.value = selected || "";
+    toggle.hidden = available.size <= common.length;
+    toggle.textContent = t(expanded ? "settings.language_less" : "settings.language_more");
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.onclick = () => {
+      populateLanguages(codes, select.value, !expanded);
+      select.focus();
+    };
   }
+
+  document.addEventListener("localmeet:languagechange", () => {
+    const codes = latestCapabilities?.transcription?.languages;
+    if (codes) populateLanguages(codes, $("#fw-language").value,
+      $("#fw-more-languages").getAttribute("aria-expanded") === "true");
+  });
 
   function selectedRuntimeDevice(transcription) {
     const selected = $("#fw-device").value;

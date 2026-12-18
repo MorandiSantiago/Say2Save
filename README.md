@@ -9,6 +9,7 @@
 <p align="center">
   <a href="https://github.com/MorandiSantiago/Say2Save/releases/latest">Descargar para Windows x64</a> ·
   <a href="docs/DISTRIBUCION_WINDOWS.md">Instalar o actualizar</a> ·
+  <a href="docs/VOCES.md">Reconocer voces</a> ·
   <a href="LICENSE">Licencia MIT</a>
 </p>
 
@@ -46,10 +47,21 @@ También podés capturar el audio del sistema o combinarlo con el micrófono. El
 
 ## Reconocer voces y organizar reuniones
 
-- **Hablantes.** Say2Save separa las intervenciones. Podés escuchar los fragmentos de una persona, asignarle un nombre y corregir atribuciones. Las voces superpuestas o el ruido pueden causar errores.
-- **Voces guardadas.** Con permiso de la persona, guardá una intervención o importá una o dos muestras de su voz. Say2Save puede sugerir su nombre en futuras reuniones. Revisá la coincidencia antes de darla por válida.
+**¿Querés que aparezcan nombres desde la primera reunión?** Con permiso de cada persona, guardá una muestra antes de empezar. También podés hacerlo después, desde una reunión grabada o importada.
+
+| Cuándo | Qué hacer |
+| --- | --- |
+| Antes de grabar | En **Hablantes → Agregar muestra de voz**, grabá entre 15 y 60 segundos de voz clara de cada persona por separado o importá un WAV o MP3. |
+| Después de grabar | Abrí la reunión, entrá en **Hablantes** y escuchá varias intervenciones. Poné el nombre y elegí **Recuerda esta voz** para reconocerla en reuniones futuras. **Cambiar solo la etiqueta** modifica únicamente esa reunión. |
+
+**Si ya tenés un perfil y la aplicación no te reconoce**, vinculá tu voz desde la pestaña **Hablantes** de la reunión. Podés escuchar una muestra de esa conversación y agregarla al perfil para mejorar el reconocimiento en otras reuniones. Si elegís **Ahora no**, se conserva el nombre sin guardar audio adicional.
+
+Los números de hablante pueden cambiar entre reuniones. Si la coincidencia es incierta, puede aparecer un número aunque ya exista un perfil. Guardar una voz tampoco cambia automáticamente las reuniones anteriores. [Cómo vincular un perfil, corregir nombres y resolver «Hablante pendiente»](docs/VOCES.md).
+
+### Organizar y consultar la biblioteca
+
 - **Biblioteca.** Buscá por título o por palabras de la transcripción. Usá etiquetas para organizar proyectos o elegí varias voces guardadas para encontrar reuniones en las que participaron todas esas personas.
-- **Consultas desde otras aplicaciones.** En **Configurar MCP** podés conectar un cliente compatible, como Claude Desktop o Codex, para consultar la biblioteca local en modo de solo lectura. Revisá qué datos puede enviar ese cliente a terceros.
+- **Consultas desde otras aplicaciones.** En **Ajustes → MCP** podés conectar un cliente compatible, como Claude Desktop o Codex, para consultar la biblioteca local en modo de solo lectura. Revisá qué datos puede enviar ese cliente a terceros.
 
 ## Instalación y actualizaciones
 

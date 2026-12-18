@@ -263,3 +263,16 @@ html[data-theme] .library-hit strong { color: var(--accent); }
   .say2save-library .library-controls label { flex-basis: 100%; }
   .say2save-library-actions .button { flex: 1 1 auto; }
 }
+
+#extra-take .modal-panel, #manage-takes .modal-panel, #manage-takes-list > div {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+#extra-take audio, #manage-takes audio { width: 100%; }
+#extra-take .speaker-sample-consent { display: flex; align-items: flex-start; gap: 10px; }
+#extra-take .speaker-sample-consent input { width: auto; flex: none; margin-top: 4px; }
+#take-error:empty { display: none; }
+#manage-takes-list > div { padding: 12px 0; border-bottom: 1px solid var(--border); }
+#manage-takes-list button, #manage-takes form { justify-self: end; }
+#take-title, #manage-takes-title { overflow-wrap: anywhere; }

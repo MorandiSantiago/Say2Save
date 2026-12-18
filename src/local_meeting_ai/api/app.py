@@ -167,8 +167,10 @@ def create_app(
             "default-src 'self'; img-src 'self' data:; style-src 'self'; "
             "script-src 'self'; worker-src 'self' blob:; connect-src 'self'"
         )
-        if request.url.path == "/speakers":
-            # A reviewed microphone take stays in a local object URL until saved.
+        if getattr(request.scope.get("route"), "path", None) in {
+            "/speakers", "/", "/meetings/{meeting_id}/transcript",
+        }:
+            # Microphone and confirmation previews use a local object URL.
             response.headers["Content-Security-Policy"] += "; media-src 'self' blob:"
         if request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache, must-revalidate"

@@ -630,6 +630,13 @@ class SpeakerProfileUpdate(BaseModel):
     allow_homonym: bool = False
 
 
+class SpeakerTakeConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    consent: Literal[True]
+    digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class SpeakerIdentityUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

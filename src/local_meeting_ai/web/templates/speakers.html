@@ -91,6 +91,13 @@
     </div>
   </form>
 </dialog>
+<dialog class="modal compact-modal" id="manage-takes" aria-labelledby="manage-takes-title">
+  <div class="modal-panel">
+    <h2 id="manage-takes-title"></h2>
+    <div id="manage-takes-list"></div>
+    <form method="dialog"><button type="submit" class="button secondary" data-i18n="common.close">Close</button></form>
+  </div>
+</dialog>
 {% endblock %}
 {% block scripts %}
 <script src="/static/js/speakers.js?v={{ asset_version }}" defer></script>

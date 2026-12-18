@@ -643,3 +643,60 @@ def test_reprocessing_abstains_on_ambiguous_or_unverified_audio(speaker_versions
         assert all(
             speaker.profile_id is None and not speaker.identity_manual for speaker in speakers
         )
+
+
+def test_extra_voice_take_needs_manual_link_consent_and_unchanged_preview(
+    client, speaker_versions, tmp_path,
+):
+    container, meeting, _, make_version = speaker_versions
+    path = tmp_path / "mic.wav"
+    with wave.open(str(path), "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", ""))
+        wav.writeframes(b"\x10\x01" * 80000)
+    audio = new_recording(container, meeting.id, str(path))
+    tid = make_version(audio_id=audio.id)
+    speaker = container.transcriptions.speakers_for_transcription(tid)[0]
+    profile = container.speaker_profiles.create(name="Test", sample_path=None)
+    original = container.storage.speaker_profile_path(profile.id)
+    original.write_bytes(path.read_bytes())
+    container.speaker_profiles.update(profile.id, sample_path=str(original))
+    base = f"/api/transcriptions/{tid}/speakers/{speaker.id}"
+    take = f"{base}/takes/{profile.id}"
+    directory = f"/api/speaker-profiles/{profile.id}/takes"
+    headers = {"Origin": str(client.base_url).rstrip("/")}
+    assert client.post(take + "/preview", headers=headers).status_code == 422
+    assert client.patch(base + "/identity", json={"profile_id": profile.id}).is_success
+    assert client.post(take + "/preview").status_code == 403
+    preview = client.post(take + "/preview", headers=headers)
+    assert preview.is_success, preview.text[:100]
+    with wave.open(io.BytesIO(preview.content)) as wav:
+        assert wav.getnframes() == 1840 * 16
+    assert client.get(directory).json() == []
+    assert container.transcriptions.get_speaker(speaker.id).profile_id == profile.id
+    payload = dict(consent=True, digest=preview.headers["X-Sample-Digest"])
+    assert client.post(take, json=payload).status_code == 403
+    for bad in (dict(payload, consent=False), dict(payload, digest="0" * 64)):
+        assert client.post(take, headers=headers, json=bad).status_code == 422
+    assert client.get(directory).json() == []
+    assert client.post(take, headers=headers, json=payload).status_code == 204
+    assert client.post(take, headers=headers, json=payload).status_code == 422
+    assert client.get(directory).json() == [meeting.id]
+    other = make_version(audio_id=audio.id)
+    other_speaker = container.transcriptions.speakers_for_transcription(other)[0]
+    link = f"/api/transcriptions/{other}/speakers/{other_speaker.id}"
+    assert client.patch(link + "/identity", json={"profile_id": profile.id}).is_success
+    assert client.post(f"{link}/takes/{profile.id}/preview", headers=headers).status_code == 422
+    item = f"{directory}/{meeting.id}"
+    assert client.get(item).content == preview.content
+    assert client.delete(item).status_code == 403
+    assert client.delete(item, headers=headers).status_code == 204
+    assert original.read_bytes() == path.read_bytes()
+    assert client.get(directory).json() == []
+    assert client.get(item).status_code == 404
+    for number in (1001, 1002):
+        original.with_suffix(f".extra-{number}.wav").write_bytes(preview.content)
+    assert client.post(take + "/preview", headers=headers).status_code == 422
+    original.with_suffix(".extra-1002.wav").unlink()
+    assert client.post(take, headers=headers, json=payload).status_code == 204
+    container.speaker_service.delete_profile(profile.id)
+    assert not list(original.parent.glob(f"voice-{profile.id}.*"))

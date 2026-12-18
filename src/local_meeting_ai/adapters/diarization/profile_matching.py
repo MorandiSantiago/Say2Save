@@ -11,6 +11,7 @@ import asyncio
 import importlib
 import importlib.metadata
 import importlib.util
+import io
 import logging
 import stat
 import threading
@@ -24,7 +25,12 @@ from typing import Any, cast
 from local_meeting_ai.domain.entities import DiarizationSegment
 from local_meeting_ai.domain.errors import CapabilityUnavailableError, JobCancelledError
 from local_meeting_ai.domain.protocols import CancellationCheck, ProgressReporter
-from local_meeting_ai.domain.voice_samples import sample_boundary
+from local_meeting_ai.domain.voice_samples import (
+    MAX_VOICE_TAKES,
+    extra_samples,
+    grouped_speech,
+    sample_boundary,
+)
 from local_meeting_ai.infrastructure.voiceprint_cache import (
     VoiceprintCache,
     file_identity,
@@ -218,7 +224,7 @@ class SherpaOnnxSpeakerProfileMatcher:
             return extractor
 
         def vectors_for(
-            audio: wave.Wave_read, cache: VoiceprintCache, key: str,
+            audio: wave.Wave_read, cache: VoiceprintCache | None, key: str,
             ranges: list[tuple[int, int]], notice: Any,
         ) -> list[Any]:
             vectors = []
@@ -227,7 +233,7 @@ class SherpaOnnxSpeakerProfileMatcher:
             for index, (start, end) in enumerate(ranges):
                 check_cancelled()
                 entry = f"{key}:{start}:{end}"
-                if entry in cache.entries:
+                if cache is not None and entry in cache.entries:
                     stats["cache_hits"] += 1
                     vector = unit_vector(cache.entries[entry])
                 else:
@@ -245,12 +251,14 @@ class SherpaOnnxSpeakerProfileMatcher:
                         if embedding is not None:
                             vector = unit_vector(embedding)
                     check_cancelled()
-                    cache.entries[entry] = vector.tolist() if vector is not None else []
-                    cache.dirty = True
+                    if cache is not None:
+                        cache.entries[entry] = vector.tolist() if vector is not None else []
+                        cache.dirty = True
                 if vector is not None:
                     vectors.append(vector)
                 notice(index + 1, len(ranges))
-            cache.save()
+            if cache is not None:
+                cache.save()
             return vectors
 
         try:
@@ -261,6 +269,7 @@ class SherpaOnnxSpeakerProfileMatcher:
                 importlib.metadata.version("sherpa-onnx"),
             ])
             known_profiles, known_vectors = [], []
+            augmented: set[int] = set()
             for index, profile in enumerate(profiles):
                 report(0.3 * index / len(profiles),
                        f"Preparing saved voice {index + 1} of {len(profiles)}")
@@ -298,8 +307,26 @@ class SherpaOnnxSpeakerProfileMatcher:
                         # Each take contributes equally, regardless of its duration.
                         vector = None
                         if len(centers) == len(takes):
-                            vector = centers[0] if boundary is None else centroid(centers)
+                            # A removable take must not leave a cached voiceprint behind.
+                            extras = list(extra_samples(path).values())
+                            for take in extras[:MAX_VOICE_TAKES - len(takes)]:
+                                try:
+                                    with wave.open(str(take), "rb") as added:
+                                        length = _validate_wave(added)
+                                        windows = sample_ranges(
+                                            [(0, length)], length, turn_boundaries=False,
+                                        )[:INITIAL_FRAGMENTS]
+                                        center = centroid(vectors_for(
+                                            added, None, "extra", windows, lambda *_: None,
+                                        ))
+                                        if center is not None:
+                                            centers.append(center)
+                                except (OSError, EOFError, wave.Error, CapabilityUnavailableError):
+                                    logger.warning("Skipped unavailable extra voice sample")
+                            vector = centers[0] if len(centers) == 1 else centroid(centers)
                         if vector is not None:
+                            if len(centers) > len(takes):
+                                augmented.add(len(known_profiles))
                             known_profiles.append(profile)
                             known_vectors.append(vector)
                 except JobCancelledError:
@@ -326,7 +353,24 @@ class SherpaOnnxSpeakerProfileMatcher:
                                f"· fragment {done}/{count}")
                     report(0.3 + 0.65 * index / len(speakers),
                            f"Matching speaker {index + 1} of {len(speakers)}")
-                    ranges = sample_ranges(clean.get(speaker, []), duration)
+                    intervals = clean.get(speaker, [])
+                    if augmented:
+                        data = grouped_speech(audio, intervals)
+                        if data:
+                            with wave.open(io.BytesIO(data), "rb") as joined:
+                                length = _validate_wave(joined)
+                                windows = sample_ranges(
+                                    [(0, length)], length, turn_boundaries=False,
+                                )[:INITIAL_FRAGMENTS]
+                                vectors = vectors_for(joined, None, "joined", windows, notice)
+                            winner, _ = identify(vectors, known_vectors, threshold)
+                            if winner is not None and winner in augmented:
+                                matches[speaker] = known_profiles[winner]
+                                continue
+                            if len(augmented) == len(known_profiles):
+                                continue
+                    # Keep the original sampling policy for profiles without extra takes.
+                    ranges = sample_ranges(intervals, duration)
                     vectors = vectors_for(audio, cache, str(speaker),
                                           ranges[:INITIAL_FRAGMENTS], notice)
                     before = time.monotonic()
@@ -344,7 +388,7 @@ class SherpaOnnxSpeakerProfileMatcher:
                         before = time.monotonic()
                         winner, _ = identify(vectors, known_vectors, threshold)
                         stats["comparison_seconds"] += time.monotonic() - before
-                    if winner is not None:
+                    if winner is not None and winner not in augmented:
                         matches[speaker] = known_profiles[winner]
             stats["meeting_speakers_seconds"] = time.monotonic() - profiles_finished
             report(1.0, f"Voice matching complete · {len(matches)}/{len(speakers)} identified")

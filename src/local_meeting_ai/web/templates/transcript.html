@@ -622,6 +622,19 @@
   </div>
 </dialog>
 
+<dialog class="modal compact-modal" id="extra-take" aria-labelledby="take-title">
+  <div class="modal-panel">
+    <h2 id="take-title"></h2>
+    <p data-i18n="takes.intro"></p>
+    <audio id="take-player" controls preload="metadata"></audio>
+    <label class="speaker-sample-consent"><input id="take-consent" type="checkbox" disabled> <span data-i18n="takes.consent"></span></label>
+    <p id="take-error" role="alert"></p>
+    <div class="modal-actions">
+      <button type="button" class="button secondary" id="take-skip" data-i18n="takes.skip"></button>
+      <button type="button" class="button primary" id="take-save" disabled data-i18n="takes.save"></button>
+    </div>
+  </div>
+</dialog>
 <dialog class="modal compact-modal" id="remember-voice-dialog" aria-labelledby="remember-voice-title">
   <div class="modal-panel remember-voice-modal-panel">
     <div class="modal-header">

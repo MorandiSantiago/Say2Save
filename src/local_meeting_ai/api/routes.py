@@ -75,6 +75,7 @@ from local_meeting_ai.api.schemas import (
     SpeakerProfileUpdate,
     SpeakerResponse,
     SpeakerSummaryStartResponse,
+    SpeakerTakeConfirmation,
     SpeakerTurnResponse,
     SummaryApiKeyUpdate,
     SummaryContentUpdate,
@@ -116,6 +117,7 @@ from local_meeting_ai.domain.errors import (
     NotFoundError,
     ValidationError,
 )
+from local_meeting_ai.domain.voice_samples import extra_samples
 from local_meeting_ai.mcp.configuration import (
     MCP_SERVER_NAME,
     desktop_client_configurations,
@@ -2323,6 +2325,61 @@ def set_speaker_identity(
     return SpeakerResponse.model_validate(speaker)
 
 
+_TAKE_ROUTE = "/transcriptions/{transcription_id}/speakers/{speaker_id}/takes/{profile_id}"
+
+
+@router.post(_TAKE_ROUTE + "/preview")
+def preview_speaker_take(
+    request: Request, transcription_id: int, speaker_id: int, profile_id: int,
+    container: ContainerDependency,
+) -> Response:
+    _check_request_origin(request, required=True)
+    data, digest = container.speaker_service.additional_take(
+        transcription_id, speaker_id, profile_id,
+    )
+    return Response(data, media_type="audio/wav", headers={
+        "Cache-Control": "no-store", "X-Sample-Digest": digest,
+    })
+
+
+@router.post(_TAKE_ROUTE, status_code=204)
+def save_speaker_take(
+    request: Request, transcription_id: int, speaker_id: int, profile_id: int,
+    payload: SpeakerTakeConfirmation, container: ContainerDependency,
+) -> Response:
+    _check_request_origin(request, required=True)
+    container.speaker_service.additional_take(
+        transcription_id, speaker_id, profile_id, confirm_digest=payload.digest,
+    )
+    return Response(status_code=204)
+
+
+@router.get("/speaker-profiles/{profile_id}/takes")
+def list_speaker_takes(profile_id: int, container: ContainerDependency) -> list[int]:
+    return sorted(extra_samples(container.speaker_service.profile_sample(profile_id)))
+
+
+@router.get("/speaker-profiles/{profile_id}/takes/{meeting_id}")
+def play_speaker_take(
+    profile_id: int, meeting_id: int, container: ContainerDependency,
+) -> Response:
+    path = extra_samples(container.speaker_service.profile_sample(profile_id)).get(meeting_id)
+    if path is None:
+        raise HTTPException(404, "Saved voice sample not found")
+    return Response(
+        path.read_bytes(), media_type="audio/wav", headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.delete("/speaker-profiles/{profile_id}/takes/{meeting_id}", status_code=204)
+def remove_speaker_take(
+    request: Request, profile_id: int, meeting_id: int, container: ContainerDependency,
+) -> Response:
+    _check_request_origin(request, required=True)
+    container.speaker_service.remove_take(profile_id, meeting_id)
+    return Response(status_code=204)
+
+
 @router.get("/speaker-profiles", response_model=list[SpeakerProfileResponse])
 def list_speaker_profiles(
     container: ContainerDependency,
@@ -2478,7 +2535,8 @@ class TemporaryAudioDownload(FileResponse):
             extensions = scope.get("extensions", {})
             if "http.response.pathsend" in extensions:
                 scope = dict(scope, extensions={
-                    key: value for key, value in extensions.items() if key != "http.response.pathsend"
+                    key: value for key, value in extensions.items()
+                    if key != "http.response.pathsend"
                 })
             await super().__call__(scope, receive, send)
         finally:

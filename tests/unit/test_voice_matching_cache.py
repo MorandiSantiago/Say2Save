@@ -226,3 +226,37 @@ def test_short_take_has_same_weight_as_five_long_take_fragments(fixture, tmp_pat
     )
     assert matcher._match_sync(recording, turns, [profile], {}) == {0: profile}
     assert compute.call_count == 11
+
+
+def test_confirmed_take_has_equal_weight_and_is_removable(fixture, tmp_path):
+    matcher, _, compute, profile, recording, turns = fixture
+    extra = make_wave(tmp_path / "profile.extra-12.wav", 4)
+    compute.side_effect = (
+        [np.array([1., 0.])] * 5 + [np.array([0., 1.])]
+        + [np.array([1., 1.])] * 5
+    )
+    assert matcher._match_sync(recording, turns, [profile], {}) == {0: profile}
+    assert not voiceprint_cache_path(extra).exists()
+    extra.unlink()
+    compute.side_effect = None
+    compute.return_value = np.array([1., 1.])
+    assert matcher._match_sync(recording, turns, [profile], {}) == {}
+
+
+def test_unusable_extra_does_not_disable_original_voice(fixture, tmp_path):
+    matcher, _, _, profile, recording, turns = fixture
+    (tmp_path / "profile.extra-12.wav").write_bytes(b"broken")
+    assert matcher._match_sync(recording, turns, [profile], {}) == {0: profile}
+
+
+def test_unrelated_profile_still_uses_original_windows(fixture, tmp_path):
+    matcher, _, compute, profile, recording, turns = fixture
+    make_wave(tmp_path / "profile.extra-12.wav", 4)
+    second = SimpleNamespace(id=2, sample_path=str(make_wave(tmp_path / "other.wav")))
+    compute.side_effect = (
+        [np.array([1., 0., 0.])] * 6
+        + [np.array([0., 1., 0.])] * 5
+        + [np.array([0., 0., 1.])] * 5
+        + [np.array([0., 1., 0.])] * 5
+    )
+    assert matcher._match_sync(recording, turns, [profile, second], {}) == {0: second}

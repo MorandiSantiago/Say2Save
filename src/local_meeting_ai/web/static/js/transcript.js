@@ -1075,9 +1075,59 @@
     }
   }
 
+  async function offerAdditionalTake(transcriptionId, speakerId, profile) {
+    const path = `/api/transcriptions/${transcriptionId}/speakers/${speakerId}/takes/${profile.id}`;
+    const dialog = document.querySelector("#extra-take");
+    const player = dialog.querySelector("audio");
+    const save = dialog.querySelector("#take-save");
+    const skip = dialog.querySelector("#take-skip");
+    const consent = dialog.querySelector("#take-consent");
+    const error = dialog.querySelector("#take-error");
+    const response = await fetch(path + "/preview", meetingIdentityRequest("POST"));
+    if (!response.ok) {
+      const info = await response.json().catch(() => ({}));
+      toast(window.Meet2Notes.translateLiteral(
+        typeof info.detail === "string" ? info.detail : t("takes.error")), "error");
+      return;
+    }
+    const blob = await response.blob();
+    if (activeTranscriptionId !== transcriptionId || dialog.open) return;
+    const digest = response.headers.get("X-Sample-Digest");
+    dialog.querySelector("#take-title").textContent = t("takes.title", { name: profile.name });
+    consent.checked = false;
+    consent.disabled = save.disabled = true;
+    skip.disabled = false;
+    error.textContent = "";
+    player.src = URL.createObjectURL(blob);
+    player.onplaying = () => { consent.disabled = false; };
+    consent.onchange = () => { save.disabled = !consent.checked; };
+    skip.onclick = () => dialog.close();
+    dialog.oncancel = event => { if (skip.disabled) event.preventDefault(); };
+    dialog.onclose = () => {
+      player.pause();
+      URL.revokeObjectURL(player.src);
+      player.removeAttribute("src");
+      player.load();
+      save.onclick = null;
+    };
+    save.onclick = async () => {
+      if (!consent.checked || save.disabled) return;
+      skip.disabled = save.disabled = consent.disabled = true;
+      try {
+        await api(path, meetingIdentityRequest("POST", { consent: true, digest }));
+        dialog.close();
+        toast(t("takes.saved"));
+      } catch (failure) {
+        error.textContent = failure.message;
+        skip.disabled = false;
+      }
+    };
+    dialog.showModal();
+  }
+
   async function updateSpeakerIdentity(profileId) {
     if (!editingSpeakerIdentity) return;
-    const { transcriptionId, speakerId } = editingSpeakerIdentity;
+    const { transcriptionId, speakerId, profiles } = editingSpeakerIdentity;
     const form = document.querySelector("#speaker-identity-form");
     const buttons = [...form.querySelectorAll("button")];
     buttons.forEach((button) => { button.disabled = true; });
@@ -1085,7 +1135,14 @@
       await api(`/api/transcriptions/${transcriptionId}/speakers/${speakerId}/identity`,
         meetingIdentityRequest("PATCH", { profile_id: profileId }));
       speakerIdentityDialog.close();
-      if (transcriptionId === activeTranscriptionId) await selectTranscription(transcriptionId);
+      if (transcriptionId === activeTranscriptionId) {
+        await selectTranscription(transcriptionId);
+        const profile = profiles.find(item => item.id === profileId);
+        if (profile?.sample_path) {
+          await offerAdditionalTake(transcriptionId, speakerId, profile)
+            .catch(() => toast(t("takes.error"), "error"));
+        }
+      }
     } catch (error) {
       document.querySelector("#speaker-identity-error").textContent = error.message;
     } finally {

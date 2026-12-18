@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "meet2notes"
-version = "0.9.7"
+version = "0.9.8"
 description = "Private local AI meeting transcription, speaker diarization, and summaries."
 readme = { text = "Say2Save is a personal adaptation of Meet2Notes for local transcription, speaker recognition and meeting search.", content-type = "text/plain" }
 requires-python = ">=3.11"
