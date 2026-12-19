@@ -102,7 +102,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     try:
         _ensure_port_available(settings.host, settings.port)
-        print(f"Meet2Notes is starting at {url}", flush=True)
+        print(f"Say2Save is starting at {url}", flush=True)
         if settings.open_browser:
             browser_timer = threading.Timer(
                 max(arguments.browser_delay, 1.0),

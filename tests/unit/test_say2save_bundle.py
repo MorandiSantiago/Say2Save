@@ -134,6 +134,8 @@ def test_desktop_pilot_packages_only_the_two_launchers(tmp_path):
         assert bundle.read("Say2Save.exe") == b"host"
         assert not {"WebView2Loader.dll", "app.db"} & set(bundle.namelist())
         assert {"Actualizar.bat", "actualizar.ps1", "pilot_update.py"} <= set(bundle.namelist())
+        prompt = b'Read-Host "Ruta de la carpeta donde ya instalaste Say2Save"'
+        assert prompt in bundle.read("actualizar.ps1")
         inventory = json.loads(bundle.read("pilot-lock.json"))["files"]
         assert set(inventory) == set(bundle.namelist()) - {"pilot-lock.json"}
 

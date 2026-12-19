@@ -37,7 +37,7 @@ if errorlevel 1 goto :failed
 
 if exist "%REPOSITORY_PATH%" (
     if not exist "%REPOSITORY_PATH%\.git" (
-        echo ERROR: The destination exists but is not a Meet2Notes Git repository.
+        echo ERROR: The destination exists but is not a Say2Save Git repository.
         echo Rename or remove this folder, then run the installer again:
         echo   %REPOSITORY_PATH%
         goto :failed
@@ -82,7 +82,7 @@ if errorlevel 1 (
     goto :failed
 )
 
-echo Updating Meet2Notes...
+echo Updating Say2Save...
 git pull --ff-only origin
 if errorlevel 1 (
     echo ERROR: The update could not be applied safely.
@@ -98,10 +98,10 @@ if errorlevel 1 (
 )
 
 echo.
-echo Installing Meet2Notes and its local AI environment...
+echo Installing Say2Save and its local AI environment...
 powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File ".\install.ps1"
 if errorlevel 1 (
-    echo ERROR: Meet2Notes setup did not finish successfully.
+    echo ERROR: Say2Save setup did not finish successfully.
     popd
     goto :failed
 )
@@ -109,7 +109,7 @@ if errorlevel 1 (
 popd
 echo.
 echo =====================================================
-echo Meet2Notes is ready
+echo Say2Save is ready
 echo =====================================================
 echo Installed in:
 echo   %REPOSITORY_PATH%

@@ -23,7 +23,7 @@ if not "%~1"=="" (
 )
 
 if not exist "%MEET2NOTES_PYTHON%" (
-    echo ERROR: Meet2Notes is not installed. Run install-update.bat first.
+    echo ERROR: Say2Save is not installed. Run install-update.bat first.
     pause
     exit /b 1
 )
@@ -50,7 +50,7 @@ set "MEET2NOTES_UPDATE_CODE=%ERRORLEVEL%"
 
 if not "%MEET2NOTES_UPDATE_CODE%"=="0" (
     echo.
-    echo Meet2Notes was not updated. Existing data and settings were not modified.
+    echo Say2Save was not updated. Existing data and settings were not modified.
     pause
     exit /b %MEET2NOTES_UPDATE_CODE%
 )

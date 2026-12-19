@@ -29,7 +29,7 @@ function Quote-ProcessArgument {
 
 Set-Location -LiteralPath $RepositoryRoot
 if (-not (Test-Path -LiteralPath $Python)) {
-    throw "Meet2Notes is not installed. Run install-update.bat first."
+    throw "Say2Save is not installed. Run install-update.bat first."
 }
 if (-not (Test-Path -LiteralPath $RequestFile)) {
     throw "No prepared update was found. Run update.bat first."
@@ -56,7 +56,7 @@ if ($Changes) {
 }
 
 Write-Host ""
-Write-Host "Backing up Meet2Notes data..." -ForegroundColor Cyan
+Write-Host "Backing up Say2Save data..." -ForegroundColor Cyan
 Invoke-Checked $Python @("-m", "local_meeting_ai.updater", "backup", "--request-file", $RequestFile)
 $Request = Get-Content -LiteralPath $RequestFile -Raw | ConvertFrom-Json
 $BackupPath = $Request.database_backup
@@ -99,7 +99,7 @@ try {
 
 Remove-Item -LiteralPath $RequestFile -Force
 Write-Host ""
-Write-Host "Meet2Notes was updated to $($Request.target_version)." -ForegroundColor Green
+Write-Host "Say2Save was updated to $($Request.target_version)." -ForegroundColor Green
 if ($BackupPath) {
     Write-Host "Pre-update database backup: $BackupPath"
 }

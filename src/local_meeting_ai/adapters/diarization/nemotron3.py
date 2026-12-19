@@ -1,12 +1,15 @@
 """Nemotron 3 in a private Transformers runtime; never upgrade the app's packages."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import site
 import subprocess
+import sys
 import venv
+from importlib.metadata import distributions
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -23,6 +26,12 @@ MODEL_REVISION = "f667ed73aee57d40cc39428eb768b4fd87a0a29e"
 TRANSFORMERS_REVISION = "d6c1e71bd717bf092f8293f0c3c9bd4a5ac5401a"
 LIBROSA_REQUIREMENT = "librosa==0.11.0"
 RUNTIME_CHECK = f"cpu-load:{LIBROSA_REQUIREMENT}"
+WINDOWS_LOCK = Path(__file__).with_name("nemotron-windows.txt")
+TRANSFORMERS_SHA256 = "633111469d6e4400ac2931cc21cb9dbae145cbc759df6cae1bbad43c6953fbf4"
+
+
+def _windows_kit() -> bool:
+    return sys.platform == "win32" and (Path(sys.prefix).parent / "pilot-lock.json").is_file()
 
 
 class Nemotron3DiarizationEngine(DiarizeCpuEngine):
@@ -33,6 +42,15 @@ class Nemotron3DiarizationEngine(DiarizeCpuEngine):
     def __init__(self, models_dir: Path) -> None:
         super().__init__(models_dir)
         self.runtime_dir = models_dir / "runtimes" / self.name
+        self.legacy_marker = self._marker_path()
+        self.runtime_check = RUNTIME_CHECK
+        self.locked = _windows_kit()
+        if self.locked:
+            # Keep the previous environment intact for rollback.
+            digest = hashlib.sha256(WINDOWS_LOCK.read_text("ascii").encode()).hexdigest()
+            self.windows_runtime = self.runtime_dir.with_name("nemotron-win-" + digest[:12])
+            self._select_windows_runtime()
+            self.runtime_check = f"{RUNTIME_CHECK}:{digest}:{TRANSFORMERS_SHA256}"
         self.cache_dir = models_dir / "diarization" / self.name
 
     def capability(self) -> dict[str, Any]:
@@ -53,18 +71,52 @@ class Nemotron3DiarizationEngine(DiarizeCpuEngine):
         result["worker"]["thread_prefix"] = self.name
         return result
 
-    def _installation_marker(self) -> list[str]:
+    def _installation_marker(self, path: Path | None = None) -> list[str]:
         try:
-            marker = json.loads(self._marker_path().read_text(encoding="utf-8"))
+            marker = json.loads((path or self._marker_path()).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return []
         return marker if isinstance(marker, list) else []
+
+    def _matches_windows_host(self) -> bool:
+        # Inspect paths before running any interpreter from a moved models folder.
+        try:
+            lines = (self.runtime_dir / "pyvenv.cfg").read_text(encoding="utf-8").splitlines()
+            config = dict(line.split(" = ", 1) for line in lines if " = " in line)
+            link = self.runtime_dir / "Lib" / "site-packages" / "meet2notes-host.pth"
+            paths = link.read_text(encoding="utf-8").splitlines()
+            return (
+                Path(config["home"]) == Path(sys._base_executable).parent
+                and Path(config["executable"]) == Path(sys.executable).resolve()
+                and paths == site.getsitepackages()
+            )
+        except (KeyError, OSError, ValueError):
+            return False
+
+    def _select_windows_runtime(self) -> None:
+        # Leave other installations intact, including their rollback markers.
+        base = self.windows_runtime
+        candidates = [base, *sorted(base.parent.glob(f"{base.name}-[0-9]*"))]
+        for candidate in candidates:
+            if candidate != base and not candidate.name[len(base.name) + 1:].isdigit():
+                continue
+            self.runtime_dir = candidate
+            if self._matches_windows_host():
+                return
+            if self._marker_path().is_file():
+                self.legacy_marker = self._marker_path()
+        self.runtime_dir = base
+        suffix = 0
+        while self.runtime_dir.exists():
+            suffix += 1
+            self.runtime_dir = base.with_name(f"{base.name}-{suffix}")
 
     def _installed(self) -> bool:
         return (
             self._runtime_python().is_file()
             and (self.cache_dir / "model.safetensors").is_file()
-            and self._installation_marker() == [TRANSFORMERS_REVISION, MODEL_REVISION, RUNTIME_CHECK]
+            and self._installation_marker() == [TRANSFORMERS_REVISION, MODEL_REVISION, self.runtime_check]
+            and (not self.locked or self._matches_windows_host())
         )
 
     def _prepare_sync(self, config: dict[str, Any], allow_model_download: bool) -> None:
@@ -134,9 +186,47 @@ class Nemotron3DiarizationEngine(DiarizeCpuEngine):
         if not response.get("ok"):
             raise CapabilityUnavailableError(str(response.get("error", "Nemotron 3 failed")))
 
+    def _check_windows_inventory(self) -> None:
+        private = self.runtime_dir / "Lib" / "site-packages"
+        expected = dict(line.split()[0].split("==") for line in WINDOWS_LOCK.read_text().splitlines())
+        expected["transformers"] = "5.19.0.dev0"
+        installed = {}
+        for package in distributions(path=[str(private)]):
+            name = package.metadata["Name"].lower().replace("_", "-")
+            installed[name] = package.version
+            if name == "transformers":
+                origin = json.loads(package.read_text("direct_url.json") or "{}")
+                hashes = origin.get("archive_info", {}).get("hashes", {})
+                if hashes.get("sha256") != TRANSFORMERS_SHA256:
+                    raise CapabilityUnavailableError("Unexpected Transformers archive")
+        if installed != expected or not self._matches_windows_host():
+            raise CapabilityUnavailableError("Unexpected Nemotron environment or host paths")
+
+    def upgrade_windows_runtime(self) -> None:
+        """Validate an existing kit without enabling a previously absent engine."""
+        if not self.locked:
+            raise CapabilityUnavailableError("Missing Windows kit manifest")
+        # Uninstall removes the shared weights but preserves the RC11 rollback marker.
+        if not (self.cache_dir / "model.safetensors").is_file():
+            return
+        if self._installed():
+            self._check_windows_inventory()
+            self._verify_cpu()
+        elif self.legacy_marker.is_file() or self._runtime_python().is_file():
+            self._install_runtime()
+
+    def _verify_cpu(self) -> None:
+        worker = Path(__file__).with_name("nemotron3_worker.py")
+        self._run_install([str(self._runtime_python()), "-u", str(worker), "--verify",
+                           str(self.cache_dir)], offline=True)
+
     def _install_runtime(self) -> None:
         self.unload()
+        if self.locked:
+            self._select_windows_runtime()
         marker = self._installation_marker()
+        if self.locked and not marker:
+            marker = self._installation_marker(self.legacy_marker)
         weights_ready = (
             marker[1:2] == [MODEL_REVISION]
             and (self.cache_dir / "model.safetensors").is_file()
@@ -144,7 +234,17 @@ class Nemotron3DiarizationEngine(DiarizeCpuEngine):
         python = self._runtime_python()
         worker = str(Path(__file__).with_name("nemotron3_worker.py"))
         pip = [str(python), "-m", "pip", "install", "--disable-pip-version-check"]
-        if python.is_file() and marker[:1] == [TRANSFORMERS_REVISION]:
+        if self.locked:
+            self._prepare_runtime_environment()
+            pip = [str(python), "-I", "-m", "pip", "--isolated", "install",
+                   "--disable-pip-version-check", "--no-deps", "--require-hashes"]
+            self._run_install([*pip, "--only-binary=:all:", "-r", str(WINDOWS_LOCK)])
+            source = (f"https://github.com/huggingface/transformers/archive/"
+                      f"{TRANSFORMERS_REVISION}.zip#sha256={TRANSFORMERS_SHA256}")
+            self._run_install([*pip, "--no-build-isolation", "--use-pep517", source])
+            self._run_install([str(python), "-I", "-m", "pip", "check"])
+            self._check_windows_inventory()
+        elif python.is_file() and marker[:1] == [TRANSFORMERS_REVISION]:
             logger.info("Repairing private Nemotron 3 runtime in %s", self.runtime_dir)
             self._run_install([*pip, LIBROSA_REQUIREMENT])
         else:
@@ -162,8 +262,8 @@ class Nemotron3DiarizationEngine(DiarizeCpuEngine):
         revisions = [TRANSFORMERS_REVISION, MODEL_REVISION]
         # Keep the asset revisions if verification fails, so retry can reuse the weights.
         self._write_installation_marker(revisions)
-        self._run_install([str(python), "-u", worker, "--verify", str(self.cache_dir)], offline=True)
-        self._write_installation_marker([*revisions, RUNTIME_CHECK])
+        self._verify_cpu()
+        self._write_installation_marker([*revisions, self.runtime_check])
 
     def _write_installation_marker(self, values: list[str]) -> None:
         path = self._marker_path()
@@ -190,6 +290,7 @@ class Nemotron3DiarizationEngine(DiarizeCpuEngine):
         (private_site / "meet2notes-host.pth").write_text(
             "\n".join(site.getsitepackages()) + "\n", encoding="utf-8",
         )
+
     def _run_install(self, command: list[str], *, offline: bool = False) -> None:
         environment = dict(os.environ, PYTHONUTF8="1", PIP_PROGRESS_BAR="off")
         if offline:

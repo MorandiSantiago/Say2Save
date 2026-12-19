@@ -91,5 +91,5 @@ def configure_logging(paths: AppPaths, level: str) -> ActivityLog:
     root.addHandler(console)
     root.addHandler(rotating_file)
     root.addHandler(activity_handler)
-    logging.getLogger(__name__).info("Meet2Notes activity logging initialized")
+    logging.getLogger(__name__).info("Say2Save activity logging initialized")
     return activity_log

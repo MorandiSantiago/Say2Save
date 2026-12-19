@@ -3,6 +3,9 @@
 import asyncio
 import hashlib
 import os
+import sys
+import threading
+import time
 import wave
 from io import BytesIO
 from pathlib import Path
@@ -10,6 +13,7 @@ from tempfile import NamedTemporaryFile
 
 from huggingface_hub import snapshot_download
 
+from local_meeting_ai.adapters.diarization.nemotron3 import Nemotron3DiarizationEngine
 from local_meeting_ai.adapters.diarization.sherpa_onnx import (
     EMBEDDING_FILES,
     EMBEDDING_URLS,
@@ -78,6 +82,27 @@ def check_decoder():
         raise RuntimeError("No se pudo decodificar la muestra de control")
 
 
+def prepare_nemotron(models, *, interval=15):
+    # A download can reach 100% long before the secondary environment is ready.
+    started = time.monotonic()
+    done = threading.Event()
+
+    def report():
+        while not done.wait(interval):
+            elapsed = int(time.monotonic() - started)
+            print(f"Say2Save - Preparando Nemotron ({elapsed} s)", flush=True)
+
+    print("Say2Save - Preparando Nemotron (0 s)", flush=True)
+    reporter = threading.Thread(target=report, daemon=True)
+    reporter.start()
+    try:
+        asyncio.run(download_default_diarization(models, "nemo-titanet"))
+    finally:
+        done.set()
+        reporter.join()
+    print("Say2Save - Nemotron listo.", flush=True)
+
+
 def main():
     check_decoder()
     paths = AppPaths.from_settings(AppSettings())
@@ -105,7 +130,7 @@ def main():
         finally:
             pending.unlink(missing_ok=True)
     print("M2N_STEP:8", flush=True)
-    asyncio.run(download_default_diarization(models, "nemo-titanet"))
+    prepare_nemotron(models)
     defaults = AudioRecommendation(
         "say2save-pilot",
         "base",
@@ -120,5 +145,20 @@ def main():
     preferences.update({key: value for key, value in defaults.items() if key not in saved})
 
 
+def prepare_updated_runtime(database):
+    # Read the preferences of the disposable migrated database only.
+    saved = SettingsRepository(Database(database)).get_all()
+    models = Path(saved.get("models_directory") or AppPaths.from_settings(AppSettings()).models)
+
+    engine = Nemotron3DiarizationEngine(models)
+    try:
+        engine.upgrade_windows_runtime()
+    finally:
+        engine.shutdown()
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--update-runtime":
+        prepare_updated_runtime(Path(sys.argv[2]))
+    else:
+        main()

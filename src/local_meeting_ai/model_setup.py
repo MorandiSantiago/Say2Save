@@ -63,7 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="meet2notes-models",
         description=(
-            "Download and verify Meet2Notes local AI models. Downloads are "
+            "Download and verify Say2Save local AI models. Downloads are "
             "stored in the installation models directory by default."
         ),
     )
@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--models-dir",
         type=Path,
-        help="Model directory (default: <Meet2Notes installation>/models)",
+        help="Model directory (default: <Say2Save installation>/models)",
     )
     parser.add_argument(
         "--llm-profile",
@@ -152,8 +152,8 @@ async def install_models(
         paths.ensure()
     if models_dir is not None:
         preferences.update({"models_directory": str(paths.models)})
-        print("Saved this model directory as the Meet2Notes runtime default.")
-    print(f"Meet2Notes model directory: {paths.models}")
+        print("Saved this model directory as the Say2Save runtime default.")
+    print(f"Say2Save model directory: {paths.models}")
 
     if whisper_model == "auto" and "whisper" in requested:
         await install_audio_bundle(paths.models, preferences, backend=llm_backend)
@@ -218,7 +218,7 @@ async def install_models(
         finally:
             engine.shutdown()
 
-    print("Meet2Notes model setup completed successfully.")
+    print("Say2Save model setup completed successfully.")
 
 
 async def _install_whisper(paths: AppPaths, model: str) -> None:

@@ -1,13 +1,13 @@
 param([string]$Installation)
 $ErrorActionPreference = "Stop"
 if (-not $Installation) {
-    $Installation = (Read-Host "Carpeta de la instalacion anterior de Say2Save o Meet2Notes").Trim('"')
+    $Installation = (Read-Host "Ruta de la carpeta donde ya instalaste Say2Save").Trim('"')
 }
 $InstallerRoot = (Get-Item -LiteralPath $Installation).FullName
 $Python = Join-Path $InstallerRoot ".python-3.12.10\python.exe"
 if (-not (Test-Path -LiteralPath (Join-Path $InstallerRoot "pilot-lock.json")) -and
     -not (Get-ChildItem -LiteralPath $InstallerRoot -Directory -Filter ".s2s-backup-*")) {
-    throw "Selecciona la carpeta del piloto instalado."
+    throw "Selecciona la carpeta donde instalaste Say2Save."
 }
 foreach ($Name in @("Say2Save", "Meet2Notes")) {
     $Target = Join-Path $InstallerRoot "$Name.exe"

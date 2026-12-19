@@ -180,3 +180,140 @@ def test_segments_preserve_overlap_speaker_ids_and_clip_padding():
         {"start_ms": 100, "end_ms": 1000, "speaker": 7},
         {"start_ms": 200, "end_ms": 1050, "speaker": 2},
     ]
+
+
+def _write_host(engine):
+    import site
+    import sys
+    from pathlib import Path
+
+    private = engine.runtime_dir / "Lib" / "site-packages"
+    private.mkdir(parents=True, exist_ok=True)
+    (private / "meet2notes-host.pth").write_text("\n".join(site.getsitepackages()), encoding="utf-8")
+    (engine.runtime_dir / "pyvenv.cfg").write_text(
+        f"home = {Path(sys._base_executable).parent}\nexecutable = {sys.executable}\n", encoding="utf-8"
+    )
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_windows_kit_locks_private_runtime_and_reuses_weights(tmp_path, monkeypatch, legacy):
+    from local_meeting_ai.adapters.diarization import nemotron3
+
+    monkeypatch.setattr(nemotron3, "_windows_kit", lambda: True)
+    engine = Nemotron3DiarizationEngine(tmp_path)
+    inventory = Mock()
+    monkeypatch.setattr(engine, "_check_windows_inventory", inventory)
+    _write_host(engine)
+    old = engine.legacy_marker
+    assert old.parent != engine.runtime_dir
+    if legacy:
+        old.parent.mkdir(parents=True)
+        old.write_text(json.dumps([TRANSFORMERS_REVISION, MODEL_REVISION, RUNTIME_CHECK]))
+        engine.cache_dir.mkdir(parents=True)
+        (engine.cache_dir / "model.safetensors").write_bytes(b"existing")
+    engine._runtime_python().parent.mkdir(parents=True, exist_ok=True)
+    engine._runtime_python().touch()
+    monkeypatch.setattr(engine, "_prepare_runtime_environment", Mock())
+    commands = []
+
+    def run(command, *, offline=False):
+        commands.append(command)
+        if "--download" in command:
+            engine.cache_dir.mkdir(parents=True)
+            (engine.cache_dir / "model.safetensors").touch()
+        if "--verify" in command:
+            assert offline
+
+    monkeypatch.setattr(engine, "_run_install", run)
+    if legacy:
+        engine.upgrade_windows_runtime()
+    else:
+        engine._prepare_sync({}, True)
+    inventory.assert_called_once()
+    wheels, source, check = commands[:3]
+    for command in (wheels, source):
+        assert "--require-hashes" in command and "--no-deps" in command
+    assert wheels[-1] == str(nemotron3.WINDOWS_LOCK)
+    assert "--only-binary=:all:" in wheels
+    assert "--no-build-isolation" in source
+    assert source[-1].endswith(f"{TRANSFORMERS_REVISION}.zip#sha256={nemotron3.TRANSFORMERS_SHA256}")
+    assert check[-1] == "check"
+    assert any("--download" in cmd for cmd in commands) != legacy
+    assert "--verify" in commands[-1] and engine._installed()
+    if legacy:
+        assert json.loads(old.read_text())[-1] == RUNTIME_CHECK
+        assert (engine.cache_dir / "model.safetensors").read_bytes() == b"existing"
+    commands.clear()
+    engine._prepare_sync({}, True)
+    assert not commands
+    engine.upgrade_windows_runtime()
+    assert len(commands) == 1 and "--verify" in commands[0]
+    inventory.side_effect = CapabilityUnavailableError("inventory mismatch")
+    with pytest.raises(CapabilityUnavailableError, match="inventory mismatch"):
+        engine.upgrade_windows_runtime()
+    if legacy:
+        commands.clear()
+        engine._uninstall_runtime_sync()
+        assert old.is_file() and not engine.cache_dir.exists()
+        restarted = Nemotron3DiarizationEngine(tmp_path)
+        monkeypatch.setattr(restarted, "_install_runtime", Mock())
+        restarted.upgrade_windows_runtime()
+        restarted._install_runtime.assert_not_called()
+        restarted.shutdown()
+    engine.shutdown()
+
+
+@pytest.mark.parametrize("stale", ["home", "executable", "pth"])
+@pytest.mark.parametrize("upgrade", [True, False])
+def test_windows_moved_runtime_rebuilds_separately(tmp_path, monkeypatch, stale, upgrade):
+    from local_meeting_ai.adapters.diarization import nemotron3
+
+    monkeypatch.setattr(nemotron3, "_windows_kit", lambda: True)
+    engine = Nemotron3DiarizationEngine(tmp_path)
+    _write_host(engine)
+    engine._runtime_python().parent.mkdir(parents=True, exist_ok=True)
+    engine._runtime_python().touch()
+    engine.cache_dir.mkdir(parents=True)
+    weights = engine.cache_dir / "model.safetensors"
+    weights.write_bytes(b"existing")
+    engine._write_installation_marker([TRANSFORMERS_REVISION, MODEL_REVISION, engine.runtime_check])
+    assert engine._installed()
+    original = engine.runtime_dir
+    if stale == "pth":
+        path = original / "Lib/site-packages/meet2notes-host.pth"
+        path.write_text(str(tmp_path / "previous"), encoding="utf-8")
+    else:
+        path = original / "pyvenv.cfg"
+        lines = path.read_text(encoding="utf-8").splitlines()
+        path.write_text("\n".join(f"{stale} = previous" if line.startswith(stale) else line
+                                  for line in lines), encoding="utf-8")
+    before = path.read_bytes()
+    assert not engine._installed()
+    with pytest.raises(CapabilityUnavailableError, match="Install NVIDIA"):
+        engine._prepare_sync({}, False)
+
+    def create():
+        assert engine.runtime_dir != original
+        _write_host(engine)
+        engine._runtime_python().parent.mkdir(parents=True, exist_ok=True)
+        engine._runtime_python().touch()
+
+    run = Mock()
+    monkeypatch.setattr(engine, "_prepare_runtime_environment", create)
+    monkeypatch.setattr(engine, "_run_install", run)
+    monkeypatch.setattr(engine, "_check_windows_inventory", Mock())
+    if upgrade:
+        engine.upgrade_windows_runtime()
+    else:
+        engine._prepare_sync({}, True)
+    assert "--verify" in run.call_args.args[0] and run.call_args.kwargs["offline"]
+    assert all("--download" not in call.args[0] for call in run.call_args_list)
+    assert path.read_bytes() == before and weights.read_bytes() == b"existing"
+    restarted = Nemotron3DiarizationEngine(tmp_path)
+    assert restarted.runtime_dir == engine.runtime_dir and restarted._installed()
+    restarted.shutdown()
+    original.rename(tmp_path / "previous-installation")
+    reopened = Nemotron3DiarizationEngine(tmp_path)
+    assert reopened.runtime_dir == engine.runtime_dir and reopened._installed()
+    reopened.shutdown()
+    engine.shutdown()

@@ -91,3 +91,13 @@ def test_running_pilot_blocks_update(tmp_path):
     lock = tmp_path / update.LOCK
     with update.exclusive(lock), pytest.raises(RuntimeError), update.exclusive(lock):
         pytest.fail("acquired twice")
+
+
+def test_update_checks_runtime_on_disposable_database(pilot, monkeypatch):
+    root, kit, backup, old, new, commands = pilot
+    monkeypatch.setattr(update.subprocess, "run", lambda *args, **kwargs: None)
+    (backup / "data").mkdir(parents=True)
+    (backup / "data/app.db").write_bytes(b"synthetic")
+    update.verify(root, backup, new["wheel"])
+    assert commands[-1] == ("prepare-pilot.py", "--update-runtime", str(backup / "check.db"))
+    assert not (backup / "check.db").exists()

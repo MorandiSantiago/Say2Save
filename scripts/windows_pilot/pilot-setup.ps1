@@ -127,8 +127,11 @@ function Install-OnlinePilot {
     Initialize-PilotPython $PythonSetup
     Write-Host "M2N_STEP:4"
     Invoke-Checked $EnvironmentPython @("-m","pip","--isolated","install","--index-url","https://pypi.org/simple","--require-hashes","--only-binary=:all:","--disable-pip-version-check","-r","requirements-windows.txt")
-    Invoke-Checked $EnvironmentPython @("-m","pip","--isolated","install","--no-deps","--no-index","--force-reinstall",$Lock.wheel)
+    Write-Host "Instalando Say2Save..."
+    # Hide pip's internal wheel name on success. Keep warnings, errors and exit status.
+    Invoke-Checked $EnvironmentPython @("-m","pip","--isolated","install","--quiet","--no-deps","--no-index","--force-reinstall",$Lock.wheel)
     Invoke-Checked $EnvironmentPython @("-m","pip","check")
+    Invoke-Checked $EnvironmentPython @("-I","-c","from importlib.metadata import version; print('Say2Save ' + version('meet2notes') + ' instalado.')")
     try {
         Invoke-Checked $EnvironmentPython @("-I","-c","import ctranslate2, onnxruntime, sherpa_onnx, av")
     } catch {

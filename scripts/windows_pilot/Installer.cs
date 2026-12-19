@@ -11,7 +11,7 @@ sealed class Installer : Form {
         "Verificando el paquete", "Preparando la ventana de Windows", "Descargando Python y FFmpeg",
         "Configurando Python", "Instalando los motores de audio", "Preparando Whisper Base",
         "Preparando Whisper Turbo", "Preparando el reconocimiento de voces",
-        "Preparando la separación de hablantes", "Creando el acceso directo"
+        "Preparando Nemotron", "Creando el acceso directo"
     };
     readonly Label heading = new Label(), detail = new Label();
     readonly Button action = new Button();
@@ -68,6 +68,7 @@ sealed class Installer : Form {
 
     void Step(int index) {
         heading.Text = Steps[index];
+        bar.Style = index == 8 ? ProgressBarStyle.Marquee : ProgressBarStyle.Blocks;
         bar.Value = index;
         detail.Text = String.Format("Paso {0} de {1}  ·  Mantené la conexión a Internet.\r\n\r\nLas descargas grandes pueden tardar varios minutos.", index + 1, Steps.Length);
     }
@@ -86,6 +87,7 @@ sealed class Installer : Form {
         try {
             await Task.Run((Action)RunSetup);
             finished = true;
+            bar.Style = ProgressBarStyle.Blocks;
             bar.Value = bar.Maximum;
             heading.Text = "Todo listo";
             detail.Text = "Ya podés trabajar sin conexión. Para volver a abrir la aplicación usá el acceso directo Say2Save del escritorio.";
@@ -111,6 +113,13 @@ sealed class Installer : Form {
             var error = child.StandardError.ReadToEndAsync();
             string line;
             while ((line = child.StandardOutput.ReadLine()) != null) {
+                if (line.StartsWith("Say2Save - Preparando Nemotron (", StringComparison.Ordinal)) {
+                    string progress = line;
+                    Invoke(new Action(() => {
+                        detail.Text = progress + "\r\n\r\nDespués de la descarga se prepara el entorno local. Puede tardar varios minutos.";
+                    }));
+                    continue;
+                }
                 int index;
                 if (line.StartsWith("M2N_STEP:") && int.TryParse(line.Substring(9), out index)
                     && index >= 0 && index < Steps.Length) Invoke(new Action<int>(Step), index);

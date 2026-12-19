@@ -1,11 +1,11 @@
-Say2Save · Candidata para la prueba de Windows x64
+Say2Save · Windows x64
 
 Para actualizar un piloto gráfico compatible, verificá la huella del ZIP nuevo
 y extraelo en otra carpeta. Terminá las tareas. Abrí
 Actualizar.bat desde la carpeta nueva e indicá la carpeta instalada anteriormente.
 Usá la instalación original al terminar. Conservá la copia privada de seguridad.
 Si se interrumpe el reemplazo, repetí Actualizar.bat antes de abrir la aplicación.
-Las dependencias nuevas pueden requerir Internet.
+Usá Internet para preparar el entorno de Nemotron. Se conserva el anterior.
 
 Primera instalación
 
@@ -33,4 +33,4 @@ La biblioteca nueva queda bajo data/ salvo que elijas otra ubicación. Para la
 prueba de copia, detené la aplicación y copiá la carpeta de datos completa.
 Usá datos sintéticos y mantené las copias en un destino privado autorizado.
 La actualización de instalaciones existentes y la restauración completa se
-validan por separado. Usá esta candidata en una PC de prueba con Windows limpio antes del despliegue.
+validan por separado. Probá la recuperación en una copia antes de depender del respaldo.

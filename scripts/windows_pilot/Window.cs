@@ -83,7 +83,7 @@ sealed class MeetingWindow : Form {
             server.BeginErrorReadLine();
             server.OutputDataReceived += (s,e) => {
                 if (e.Data == null) return;
-                var match = Regex.Match(e.Data, @"^Meet2Notes is starting at (http://127\.0\.0\.1:\d{1,5})$");
+                var match = Regex.Match(e.Data, @"^(?:Say2Save|Meet2Notes) is starting at (http://127\.0\.0\.1:\d{1,5})$");
                 if (match.Success) BeginInvoke(new Action<string>(OpenWhenReady), match.Groups[1].Value);
             };
             server.BeginOutputReadLine();

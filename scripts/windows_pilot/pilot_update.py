@@ -85,7 +85,7 @@ def run(root, *args):
         stdout=subprocess.PIPE,
         encoding="utf8",
         errors="replace",
-        timeout=900,
+        timeout=3600 if args[:2] == ("prepare-pilot.py", "--update-runtime") else 900,
     )
     return result.stdout.strip()
 
@@ -149,6 +149,8 @@ asyncio.run(smoke())
         wheel,
         str(test),
     )
+    print("Comprobando Nemotron. La primera preparación puede tardar varios minutos.", flush=True)
+    run(root, "prepare-pilot.py", "--update-runtime", str(test))
     test.unlink()
 
 
