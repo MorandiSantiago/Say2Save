@@ -16,11 +16,24 @@
     delete: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>',
   })[name];
   async function load() { profiles = await api("/api/speaker-profiles"); render(); }
+  function profileInfo(profile) {
+    const key = profile.meeting_count === 1 ? "identity.voice_count_one" : "identity.voice_count";
+    return `${t("identity.profile_ref", { id: profile.id })} · ${t(key, { count: profile.meeting_count })}`;
+  }
+
+  // Profiles and settings load independently. Keep selections and playback intact.
+  document.addEventListener("localmeet:languagechange", () => {
+    for (const profile of profiles) {
+      const info = list.querySelector(`[data-profile-info="${profile.id}"]`);
+      const option = options.querySelector(`input[value="${profile.id}"] + span`);
+      if (info) info.textContent = profileInfo(profile);
+      if (option) option.textContent = t("identity.profile_option", profile);
+    }
+  });
+
   function render() {
     list.innerHTML = profiles.length ? profiles.map(p => {
-      const meetings = t(p.meeting_count === 1 ? "identity.voice_count_one" : "identity.voice_count",
-        { count: p.meeting_count });
-      return `<article class="saved-voice"><span class="saved-voice-mark">${escape(p.name[0]?.toUpperCase() || "V")}</span><div><strong>${escape(p.name)}</strong><small>${escape(t("identity.profile_ref", p))} · ${escape(meetings)}</small></div><div class="saved-voice-actions"><button class="text-button" data-play-profile="${p.id}" aria-pressed="${p.id === playingProfileId}" title="${p.id === playingProfileId ? "Stop" : "Play saved voice"}">${icon(p.id === playingProfileId ? "stop" : "play")} ${p.id === playingProfileId ? "Stop" : "Play"}</button><button class="text-button" data-takes="${p.id}">${escape(t("takes.list"))}</button><button class="text-button" data-rename="${p.id}">${icon("rename")} Rename</button><button class="text-button danger" data-delete="${p.id}">${icon("delete")} Delete</button></div></article>`;
+      return `<article class="saved-voice"><span class="saved-voice-mark">${escape(p.name[0]?.toUpperCase() || "V")}</span><div><strong>${escape(p.name)}</strong><small data-profile-info="${p.id}">${escape(profileInfo(p))}</small></div><div class="saved-voice-actions"><button class="text-button" data-play-profile="${p.id}" aria-pressed="${p.id === playingProfileId}" title="${p.id === playingProfileId ? "Stop" : "Play saved voice"}">${icon(p.id === playingProfileId ? "stop" : "play")} ${p.id === playingProfileId ? "Stop" : "Play"}</button><button class="text-button" data-takes="${p.id}" data-i18n="takes.list">${escape(t("takes.list"))}</button><button class="text-button" data-rename="${p.id}">${icon("rename")} Rename</button><button class="text-button danger" data-delete="${p.id}">${icon("delete")} Delete</button></div></article>`;
     }).join("") : `<div class="result-empty"><strong>No saved voices yet</strong><span>Remember a speaker from a meeting or add a voice sample.</span></div>`;
     options.innerHTML = profiles.length ? profiles.map(p => `<label><input type="checkbox" value="${p.id}"><span>${escape(t("identity.profile_option", p))}</span></label>`).join("") : `<span class="muted">Save a voice first to filter meetings.</span>`;
     results.innerHTML = `<div class="result-empty"><strong>Select speakers</strong><span>Choose one or more people above to search their meetings.</span></div>`;

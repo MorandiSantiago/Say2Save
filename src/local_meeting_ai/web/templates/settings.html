@@ -46,10 +46,10 @@
         <p class="modal-note" role="status" data-i18n="settings.say2save_startup_notice">The Say2Save profile turned off previously active settings for automatic AI, webhooks or external search to keep the standard workflow local and free of additional charges.</p>
         {% endif %}
         <form id="settings-form" class="settings-form">
-          <label class="setting-row">
-            <span><strong>Interface language</strong><small>The interface is prepared for incremental translation.</small></span>
-            <select id="ui-language" data-ui-language><option value="en">English</option><option value="es">Español</option></select>
-          </label>
+          <div class="setting-row">
+            <span><strong id="ui-language-label">Interface language</strong><small id="ui-language-help">The interface is prepared for incremental translation.</small></span>
+            <select id="ui-language" data-ui-language aria-labelledby="ui-language-label" aria-describedby="ui-language-help"><option value="en">English</option><option value="es">Español</option></select>
+          </div>
           <label class="setting-row">
             <span><strong>Appearance</strong><small>Follow your operating system or choose a fixed theme.</small></span>
             <select id="ui-theme">

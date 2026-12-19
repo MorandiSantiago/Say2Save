@@ -58,7 +58,7 @@
 
   let meetingId = page.dataset.meetingId || null;
   let automaticTitle = !meetingId;
-  let draftTitle = page.dataset.defaultTitle || "New Transcription";
+  let draftTitle = defaultDraftTitle();
   let audioSources = [];
   let captureCapability = {};
   let recordings = [];
@@ -88,6 +88,14 @@
   let postprocessMeetingId = null;
   let workflowVisible = false;
   let workflowDismissed = false;
+  let workflowJobId = null;
+  const backgroundSpeakerJobs = new Set();
+
+  function trackSpeakerJob(id) {
+    if (!id) return;
+    backgroundSpeakerJobs.add(id);
+    Meet2Notes.trackBackgroundJob(id);
+  }
   let workflowCompleted = false;
   let startActionAvailable = newMeetingRequested;
   let audioStopAtSeconds = null;
@@ -370,8 +378,14 @@
   document.addEventListener("meet2notes:tagschanged", refreshMeetingTags);
   refreshMeetingTags();
 
+  function defaultDraftTitle() {
+    const title = window.Meet2Notes.currentLanguage === "es"
+      ? page.dataset.defaultTitleEs : page.dataset.defaultTitle;
+    return title || t("transcription.new");
+  }
+
   function setTitle(value) {
-    draftTitle = value || page.dataset.defaultTitle || "New Transcription";
+    draftTitle = value || defaultDraftTitle();
     titleDisplay.textContent = draftTitle;
     titleDisplay.title = t("transcript.rename_title", { name: draftTitle });
   }
@@ -1939,8 +1953,11 @@
     if (!targetMeetingId) return;
     const meetingJobs = jobs.filter((job) =>
       String(job.meeting_id) === String(targetMeetingId) && job.payload?.postprocess);
-    const transcriptionJob = meetingJobs.find((job) => job.job_type === "transcribe");
+    const transcriptionJob = meetingJobs.find((job) =>
+      job.job_type === "transcribe" && (!workflowJobId || job.uuid === workflowJobId));
     if (!transcriptionJob) return;
+    if (!workflowJobId) workflowJobId = transcriptionJob.uuid;
+    if (Meet2Notes.isBackgroundJob(workflowJobId)) workflowDismissed = true;
     const workflowJobs = meetingJobs.filter((job) =>
       job.payload.transcription_id === transcriptionJob.payload.transcription_id);
     const diarizationJob = workflowJobs.find((job) => job.job_type === "diarize");
@@ -1957,7 +1974,7 @@
     }
 
     const workflowOptions = transcriptionJob.payload?.postprocess_options || {};
-    const diarizationExpected = workflowOptions.diarization !== false;
+    const diarizationExpected = workflowOptions.diarization !== false && !(transcriptionJob.result?.speaker_count > 0);
     const summaryStep = document.querySelector('[data-workflow-step="summary"]');
     const summaryExpected = Boolean(summaryStep && workflowOptions.summary !== false);
     document.querySelector('[data-workflow-step="diarization"]').classList.toggle("hidden", !diarizationExpected);
@@ -1993,12 +2010,9 @@
     document.querySelector("#postprocess-percent").textContent =
       unknownProgress ? t("audio.working") : `${overall}%`;
 
-    const summaryDone = !summaryExpected || Boolean(
-      summaryJob && ["completed", "failed", "cancelled"].includes(summaryJob.status),
-    );
-    if (transcriptionDone && diarizationDone && summaryDone) {
-      const warnings = workflowJobs.some((job) => ["failed", "cancelled"].includes(job.status));
-      finishWorkflow(warnings).catch((error) => toast(error.message, "error"));
+    const outcome = Meet2Notes.workflowOutcome(transcriptionJob, workflowJobs);
+    if (outcome) {
+      finishWorkflow(outcome !== "completed").catch((error) => toast(error.message, "error"));
     }
   }
 
@@ -2059,7 +2073,6 @@
 
   function openStartDialog() {
     document.querySelector("#transcription-form").reset();
-    document.querySelector("#capture-advanced").open = false;
     captureStartError.classList.add("hidden");
     captureStartError.textContent = "";
     document.querySelector('input[name="source-mode"][value="microphone"]').checked = true;
@@ -2157,6 +2170,7 @@
     postprocessMeetingId = meetingId;
     activeTranscriptionId = Number(response.transcription.id);
     activeJob = response.job;
+    workflowJobId = response.job.uuid;
     page.dataset.meetingId = meetingId;
     startActionAvailable = false;
     syncStartAction();
@@ -2610,6 +2624,8 @@
       description: "Saving the buffered audio locally before final processing starts.",
       summaryRequested: postprocessOptions.summary,
     });
+    // The stop response supplies the job UUID needed to follow this workflow.
+    document.querySelector("#postprocess-background").classList.add("hidden");
     appendWorkflowMessage("capture", "Stop requested; finishing the local audio file");
     await new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
     const stopStartedAt = Date.now();
@@ -2632,6 +2648,7 @@
       page.dataset.meetingId = meetingId;
       activeTranscriptionId = response.transcription.id;
       activeJob = response.transcription_job;
+      workflowJobId = activeJob.uuid;
       setTitle(response.transcription.title);
       clearLiveState();
       appendWorkflowMessage("capture", "Audio saved; final processing job queued");
@@ -3003,6 +3020,9 @@
   document.querySelector("#speaker-rebuild-confirm").addEventListener("click", startSpeakerRebuild);
   document.querySelectorAll("#speaker-rebuild-close, #speaker-rebuild-cancel, #speaker-rebuild-background, #speaker-rebuild-done").forEach((button) =>
     button.addEventListener("click", () => {
+      if (button.id === "speaker-rebuild-background") {
+        trackSpeakerJob(activeSpeakerRebuildJobId);
+      }
       speakerRebuildDismissed = true;
       speakerRebuildDialog.close();
     }));
@@ -3057,7 +3077,8 @@
     workflowDismissed = true;
     workflowVisible = false;
     postprocessDialog.close();
-    toast("Processing continues safely in the background.");
+    toast(t("postprocess.background_started"));
+    Meet2Notes.trackBackgroundJob(workflowJobId);
   });
   document.querySelector("#postprocess-results").addEventListener("click", () => {
     workflowDismissed = true;
@@ -3168,7 +3189,8 @@
   document.querySelector("#speaker-summary-close").addEventListener("click", () => {
     speakerSummaryDismissed = true;
     speakerSummaryDialog.close();
-    toast("Speaker summary continues in the background.");
+    toast(t("postprocess.background_started"));
+    trackSpeakerJob(activeSpeakerSummaryJobId);
   });
   document.querySelector("#speaker-summary-done").addEventListener("click", () => {
     speakerSummaryDismissed = true;
@@ -3390,7 +3412,7 @@
 
   document.addEventListener("localmeet:languagechange", () => {
     if (automaticTitle && !meetingId && !activeTranscriptionId) {
-      setTitle(window.Meet2Notes.currentLanguage === "es" ? page.dataset.defaultTitleEs : page.dataset.defaultTitle);
+      setTitle();
     } else {
       titleDisplay.title = t("transcript.rename_title", { name: draftTitle });
     }
@@ -3423,7 +3445,7 @@
           activeSpeakerRebuildJobId = null;
           if (rebuildJob.status === "completed" && activeTranscriptionId) {
             await selectTranscription(activeTranscriptionId);
-            toast("Speaker identification rebuilt.", "success");
+            if (!backgroundSpeakerJobs.has(rebuildJob.uuid)) toast("Speaker identification rebuilt.", "success");
           } else {
             renderSpeakerPanel();
           }
@@ -3451,7 +3473,9 @@
           } else if (speakerJob.status === "failed") {
             document.querySelector("#speaker-summary-status").textContent =
               speakerJob.error_text || "Summary generation failed";
-            toast(speakerJob.error_text || "Speaker summary failed.", "error");
+            if (!backgroundSpeakerJobs.has(speakerJob.uuid)) {
+              toast(speakerJob.error_text || "Speaker summary failed.", "error");
+            }
           }
           activeSpeakerSummaryJobId = null;
         }
@@ -3489,7 +3513,10 @@
           !job.payload?.postprocess) {
         toast("Transcript completed locally.");
       }
-      if (job.status === "failed") {
+      const backgroundStage = workflowDismissed && job.payload?.postprocess &&
+        (job.uuid === workflowJobId || job.payload.postprocess_options?.pipeline_id === workflowJobId);
+      const trackedSpeaker = backgroundSpeakerJobs.delete(job.uuid);
+      if (job.status === "failed" && !backgroundStage && !trackedSpeaker) {
         toast(job.error_text || `${job.job_type} failed.`, "error");
       }
     });
@@ -3527,6 +3554,7 @@
   });
 
   async function initializeWorkspace() {
+    if (automaticTitle) setTitle(draftTitle);
     bindActivityLog();
     initializeLiveAssistantWidget();
     await loadWorkspace();

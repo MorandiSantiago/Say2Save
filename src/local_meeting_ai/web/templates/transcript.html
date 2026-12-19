@@ -342,7 +342,7 @@
   <form class="modal-panel capture-modal-panel" id="transcription-form">
     <div class="modal-header capture-modal-header">
       <div>
-        <span class="eyebrow">New transcription</span>
+        <span class="eyebrow" data-i18n="transcription.new">New transcription</span>
         <h2>Choose your audio sources</h2>
         <p>For a video call, combine your microphone with system audio.</p>
       </div>
@@ -386,17 +386,14 @@
       <div class="source-guidance hidden" id="source-guidance"></div>
     </section>
 
+    <label class="postprocess-option-card" for="capture-live-transcription">
+      <input type="checkbox" id="capture-live-transcription">
+      <strong data-i18n="capture.live_option">Transcribe while recording</strong>
+    </label>
+
     <a class="capture-settings-note" href="/settings#transcription-engine">
       Transcription quality, language and model are configured in Settings.
     </a>
-
-    <details id="capture-advanced">
-      <summary data-i18n="postprocess.advanced">Advanced options</summary>
-      <label>
-        <input type="checkbox" id="capture-live-transcription">
-        <span data-i18n="capture.live_option">Transcribe while recording</span>
-      </label>
-    </details>
 
     <div class="capture-privacy-note">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.6 2.9 8.1 7 10 4.1-1.9 7-5.4 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-5"/></svg>

@@ -171,6 +171,7 @@
       const error = new Error(typeof detail === "string" && detail
         ? translateLiteral(detail) : t("error.request_status", { status: response.status }));
       error.code = body?.error;
+      error.status = response.status;
       throw error;
     }
     return body;
@@ -218,14 +219,22 @@
     return `${value >= 10 || unit === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unit]}`;
   }
 
-  function toast(message, type = "success") {
+  function toast(message, type = "success", persistent = false) {
     const region = document.querySelector("#toast-region");
     if (!region) return;
     const element = document.createElement("div");
     element.className = `toast ${type}`;
     element.innerHTML = `<i></i><span>${escapeHTML(message)}</span>`;
     region.append(element);
-    window.setTimeout(() => element.remove(), 4500);
+    if (!persistent) {
+      window.setTimeout(() => element.remove(), 4500);
+      return;
+    }
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = t("common.close");
+    close.addEventListener("click", () => element.remove());
+    element.append(close);
   }
 
   function jobLabel(jobType) {
@@ -265,6 +274,119 @@
     jobSubscribers.add(callback);
     return () => jobSubscribers.delete(callback);
   }
+
+  // Only job UUIDs survive navigation in this tab. Never store payloads or results.
+  const backgroundKey = "say2save-background-jobs";
+  const backgroundJobs = new Set();
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(backgroundKey) || "[]");
+    if (Array.isArray(saved)) saved.forEach(id => backgroundJobs.add(id));
+  } catch { /* Storage may be unavailable in embedded browsers. */ }
+
+  function persistBackgroundJobs() {
+    try {
+      window.sessionStorage.setItem(backgroundKey, JSON.stringify([...backgroundJobs]));
+    } catch { /* Keep tracking in memory. */ }
+  }
+
+  function workflowOutcome(root, jobs, summaryDisabled = false) {
+    const terminal = status => ["completed", "cancelled", "failed"].includes(status);
+    if (!terminal(root.status)) return null;
+    if (root.status !== "completed" || root.job_type !== "transcribe") return root.status;
+    const options = root.payload.postprocess_options || {};
+    const pipeline = options.pipeline_id || root.payload.pipeline_id || root.uuid;
+    const stage = type => jobs.find(job => {
+      const parent = job.payload?.postprocess_options?.pipeline_id;
+      return job.meeting_id === root.meeting_id && job.job_type === type &&
+        job.payload?.postprocess && job.payload.transcription_id === root.payload.transcription_id &&
+        (!parent || parent === pipeline);
+    });
+    const speakers = options.diarization === false || root.result?.speaker_count > 0
+      ? "completed" : stage("diarize")?.status;
+    if (!terminal(speakers)) return null;
+    // Cancellation stops the pipeline. A failed diarization still allows notes.
+    if (speakers === "cancelled") return speakers;
+    const notes = options.summary === false ? "completed" : stage("summarize")?.status;
+    if (!notes && summaryDisabled) return "failed";
+    if (!terminal(notes)) return null;
+    return speakers === "failed" ? speakers : notes;
+  }
+
+  let latestJobs = [];
+  let languageReady = false;
+  const recoveryTimers = new Map();
+
+  function finishBackgroundJob(id, outcome) {
+    if (!backgroundJobs.delete(id)) return;
+    persistBackgroundJobs();
+    window.clearTimeout(recoveryTimers.get(id));
+    recoveryTimers.delete(id);
+    const message = outcome === "completed" ? t("postprocess.background_completed")
+      : outcome === "cancelled" ? t("postprocess.background_cancelled")
+      : t("postprocess.background_failed");
+    toast(message, outcome === "completed" ? "success" : "error", true);
+  }
+
+  function needsRecovery(id) {
+    const root = latestJobs.find(job => job.uuid === id);
+    return !root || (root.status === "completed" && !latestJobs.some(job =>
+      job.payload?.postprocess_options?.pipeline_id === id &&
+      ["queued", "running", "paused"].includes(job.status)));
+  }
+
+  // The global event stream contains only the latest 50 jobs. Recover by UUID
+  // when it drops the parent, or when a requested stage never appears.
+  function scheduleRecovery(id) {
+    if (recoveryTimers.has(id)) return;
+    recoveryTimers.set(id, window.setTimeout(async () => {
+      if (!needsRecovery(id)) {
+        recoveryTimers.delete(id);
+        return;
+      }
+      try {
+        const root = await api("/api/jobs/" + encodeURIComponent(id));
+        let outcome = workflowOutcome(root, []);
+        if (!outcome && root.status === "completed") {
+          const jobs = await api(`/api/jobs?meeting_id=${root.meeting_id}&limit=500`);
+          outcome = workflowOutcome(root, jobs);
+          if (!outcome && root.payload.postprocess_options?.summary) {
+            const settings = await api("/api/settings");
+            outcome = workflowOutcome(root, jobs, settings.summary_engine?.provider === "disabled");
+          }
+        }
+        if (outcome) finishBackgroundJob(id, outcome);
+      } catch (error) {
+        if (error.status === 404) finishBackgroundJob(id, "failed");
+      } finally {
+        recoveryTimers.delete(id);
+        if (backgroundJobs.has(id)) scheduleRecovery(id);
+      }
+    }, 15000));
+  }
+
+  function checkBackgroundJobs(jobs) {
+    latestJobs = jobs;
+    if (!languageReady) return;
+    for (const id of backgroundJobs) {
+      const root = jobs.find(job => job.uuid === id);
+      const outcome = root && workflowOutcome(root, jobs);
+      if (outcome) finishBackgroundJob(id, outcome);
+      else if (needsRecovery(id)) scheduleRecovery(id);
+    }
+  }
+
+  function trackBackgroundJob(id) {
+    if (!id) return;
+    backgroundJobs.add(id);
+    persistBackgroundJobs();
+    checkBackgroundJobs(latestJobs);
+  }
+
+  subscribeJobs(checkBackgroundJobs);
+  document.addEventListener("localmeet:languagechange", () => {
+    languageReady = true;
+    checkBackgroundJobs(latestJobs);
+  });
 
   function subscribeActivity(callback) {
     activitySubscribers.add(callback);
@@ -791,6 +913,9 @@
     formatBytes,
     renderJobCard,
     subscribeJobs,
+    trackBackgroundJob,
+    isBackgroundJob: id => backgroundJobs.has(id),
+    workflowOutcome,
     subscribeActivity,
     toast,
     translateLiteral,

@@ -5,6 +5,42 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync('src/local_meeting_ai/web/static/js/transcript.js', 'utf8');
 
+test('live transcription is an opt-in checkbox in the capture dialog', () => {
+  const template = fs.readFileSync('src/local_meeting_ai/web/templates/transcript.html', 'utf8');
+  const dialog = template.slice(template.indexOf('id="transcription-dialog"'), template.indexOf('id="postprocess-dialog"'));
+  assert.match(dialog, /<label[^>]*for="capture-live-transcription"[^>]*>\s*<input type="checkbox" id="capture-live-transcription">/);
+  assert.doesNotMatch(dialog, /<details\b/);
+
+  const { node, state } = workspace(['#capture-advanced']);
+  let reset = false;
+  node('#transcription-form').reset = () => { reset = true; };
+  state.captureStartError = node('#capture-start-error');
+  state.startDialog = { showModal() { this.open = true; } };
+  state.refreshSources = () => {};
+  vm.runInContext(source.slice(source.indexOf('  function openStartDialog('),
+    source.indexOf('  function showTranscriptionError(')), state);
+  state.openStartDialog();
+  assert.equal(reset, true);
+  assert.equal(state.startDialog.open, true);
+});
+
+test('the initial capture title follows the selected language and preserves explicit titles', () => {
+  const state = vm.createContext({
+    page: { dataset: { defaultTitle: 'New Transcription 2', defaultTitleEs: 'Nueva transcripción 2' } },
+    window: { Meet2Notes: { currentLanguage: 'es' } },
+    titleDisplay: {},
+    t: key => key,
+  });
+  vm.runInContext(source.slice(source.indexOf('  function defaultDraftTitle('),
+    source.indexOf('  function beginRename(')) + '\nlet draftTitle = defaultDraftTitle();', state);
+  assert.equal(vm.runInContext('draftTitle', state), 'Nueva transcripción 2');
+  state.setTitle('Título manual');
+  assert.equal(state.titleDisplay.textContent, 'Título manual');
+  state.window.Meet2Notes.currentLanguage = 'en';
+  state.setTitle();
+  assert.equal(state.titleDisplay.textContent, 'New Transcription 2');
+});
+
 function workspace(missing = []) {
   const nodes = new Map();
   const node = (selector) => {

@@ -12,6 +12,7 @@ function workspace() {
   const state = {
     meetingId: '38', activeTranscriptionId: 38, terminalJobIds: new Set(),
     activeSpeakerRebuildJobId: null, activeSpeakerSummaryJobId: null,
+    workflowDismissed: false, workflowJobId: null, backgroundSpeakerJobs: new Set(),
     meetingSummaries: [{ ...summary, status: 'queued', content_markdown: null }], versions: [],
     requests: [], rendered: [], selected: [], notifications: [], timers: [],
     renderPostprocess() {}, renderProgress() {},
@@ -27,6 +28,21 @@ function workspace() {
   vm.runInContext(updates, state);
   return state;
 }
+test('tracked failures skip transient duplicates but unrelated errors remain visible', async () => {
+  const state = workspace();
+  state.workflowDismissed = true;
+  state.workflowJobId = 'root';
+  state.backgroundSpeakerJobs.add('individual');
+  await state.applyJobUpdates([
+    job('individual', 'diarize', { status: 'failed' }),
+    job('stage', 'diarize', { status: 'failed', payload: {
+      postprocess: true, postprocess_options: { pipeline_id: 'root' },
+    } }),
+    job('other', 'transcribe', { status: 'failed', error_text: 'Other failure' }),
+  ]);
+  assert.deepEqual(state.notifications, ['Other failure']);
+  assert.equal(state.backgroundSpeakerJobs.size, 0);
+});
 test('summary and its newer index job finishing together refresh AI notes', async () => {
   const state = workspace();
   await state.applyJobUpdates([job('index', 'index_search'), job('summary', 'summarize')]);
