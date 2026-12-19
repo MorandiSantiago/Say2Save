@@ -6,6 +6,7 @@ import math
 from typing import Any
 
 from local_meeting_ai.domain.diarization import exclusive_ranges as exclusive_ranges
+from local_meeting_ai.domain.voice_samples import MAX_GROUPED_MS, MIN_TURN_MS, TURN_TRIM_MS
 
 DEFAULT_MATCH_THRESHOLD = 0.72
 FRAGMENT_VOTE_THRESHOLD = 0.67
@@ -13,6 +14,33 @@ INITIAL_FRAGMENTS = 5
 MAX_FRAGMENTS = 10
 FRAGMENT_MS = 6000
 MIN_FRAGMENT_MS = 1500
+
+
+def conversation_windows(
+    ranges: list[tuple[int, int]], duration_ms: int,
+) -> list[list[tuple[int, int]]]:
+    """Distribute short exclusive turns across disjoint votes, before PCM trimming."""
+    turns = []
+    total = 0
+    for start, end in ranges:
+        end = min(end, duration_ms)
+        if end - start <= MIN_TURN_MS:
+            continue
+        length = end - start - 2 * TURN_TRIM_MS
+        total += length
+        if length >= FRAGMENT_MS or total > MAX_GROUPED_MS:
+            return []
+        turns.append((start, end))
+    # Leave sparse groups and continuous speech to the existing sampler.
+    if total < FRAGMENT_MS:
+        return []
+    count = max(2, math.ceil(total / 8000))
+    windows = [turns[i::count] for i in range(count)]
+    for window in windows:
+        length = sum(end - start - 2 * TURN_TRIM_MS for start, end in window)
+        if len(window) < 2 or not MIN_FRAGMENT_MS <= length <= 10_000:
+            return []
+    return windows
 
 
 def sample_ranges(

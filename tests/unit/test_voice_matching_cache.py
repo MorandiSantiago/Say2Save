@@ -11,6 +11,7 @@ import pytest
 
 from local_meeting_ai.adapters.diarization import profile_matching
 from local_meeting_ai.adapters.diarization.voice_sampling import (
+    conversation_windows,
     exclusive_ranges,
     identify,
     sample_ranges,
@@ -28,6 +29,17 @@ def make_wave(path: Path, seconds: int = 70) -> Path:
         signal = (np.sin(np.arange(seconds * 16000) * 0.17) * 10000).astype("<i2")
         target.writeframes(signal.tobytes())
     return path
+
+
+def test_conversation_windows_use_disjoint_turns_and_preserve_long_speech():
+    turns = [(i * 2000, i * 2000 + 1160) for i in range(8)]
+    assert conversation_windows([*turns, (17000, 17320)], 18000) == [
+        turns[::2], turns[1::2],
+    ]
+    assert conversation_windows(turns, 9000) == []
+    assert conversation_windows([(0, 30000)], 30000) == []
+    assert conversation_windows([(i * 2000, i * 2000 + 1160) for i in range(31)], 62000) == []
+    assert conversation_windows([(0, 5900), (6000, 6400), (7000, 12000)], 12000) == []
 
 
 def test_sampling_excludes_overlap_and_duplicate_turns():
@@ -247,6 +259,46 @@ def test_unusable_extra_does_not_disable_original_voice(fixture, tmp_path):
     matcher, _, _, profile, recording, turns = fixture
     (tmp_path / "profile.extra-12.wav").write_bytes(b"broken")
     assert matcher._match_sync(recording, turns, [profile], {}) == {0: profile}
+
+
+@pytest.mark.parametrize("extra", [False, True])
+def test_fragmented_conversation_uses_two_votes_and_skips_unknown(fixture, tmp_path, extra):
+    matcher, _, compute, profile, recording, _ = fixture
+    if extra:
+        make_wave(tmp_path / "profile.extra-12.wav", 4)
+    turns = [DiarizationSegment(i * 1500, i * 1500 + 1160, i % 2) for i in range(16)]
+    known, unknown = np.eye(2)
+    compute.side_effect = [known] * (5 + int(extra)) + [known, known, unknown, unknown]
+    assert matcher._match_sync(recording, turns, [profile], {}) == {0: profile}
+    assert [len(c.args[1]) for c in compute.call_args_list[-4:]] == [64000] * 4
+    assert not voiceprint_cache_path(recording).exists()
+
+
+@pytest.mark.parametrize("last", [None, np.array([0.55, 0.835])])
+def test_fragmented_conversation_requires_both_valid_votes(fixture, last):
+    matcher, _, compute, profile, recording, _ = fixture
+    turns = [DiarizationSegment(i * 1500, i * 1500 + 1160, 0) for i in range(8)]
+    turns.append(DiarizationSegment(14000, 14200, 1))
+    compute.side_effect = [np.array([1., 0.])] * 6 + [last]
+    assert matcher._match_sync(recording, turns, [profile], {}) == {}
+    assert matcher.capability()["worker"]["state"] == "idle"
+    assert compute.call_count == 7
+
+
+@pytest.mark.parametrize("similar", [False, True])
+def test_conversation_compares_all_profiles_and_requires_margin(fixture, tmp_path, similar):
+    matcher, _, compute, first, recording, _ = fixture
+    second = SimpleNamespace(id=2, sample_path=str(make_wave(tmp_path / "second.wav", 5)))
+    make_wave(tmp_path / "second.extra-15.wav", 4)
+    turns = [DiarizationSegment(i * 1500, i * 1500 + 1160, 0) for i in range(8)]
+    turns.append(DiarizationSegment(14000, 14200, 1))
+    other = np.array([0.2, 0.98]) if similar else np.array([1., 0.])
+    # Five reference windows for profile one, two takes for profile two and two votes.
+    compute.side_effect = [other] * 5 + [np.array([0., 1.])] * 4
+    result = matcher._match_sync(recording, turns, [first, second], {})
+    assert matcher.capability()["worker"]["state"] == "idle"
+    assert compute.call_count == 9
+    assert result == ({} if similar else {0: second})
 
 
 def test_unrelated_profile_still_uses_original_windows(fixture, tmp_path):

@@ -40,6 +40,8 @@ Say2Save admite **tres tomas por perfil** contando las originales. Si importaste
 
 ## Si el nombre no aparece o es incorrecto
 
+En conversaciones con muchos turnos breves, Say2Save puede reunir intervenciones alternadas de un mismo grupo para comparar la voz. Solo usa tramos donde detectó una voz a la vez. Si falta voz clara o las comparaciones discrepan, puede quedar un número de hablante aunque las personas estén bien separadas. Una muestra de un minuto tampoco garantiza que aparezca el nombre. Para ayudar al reconocimiento, usá una toma clara con el mismo micrófono y a una distancia parecida a la de la reunión.
+
 - **Aparece «Hablante 1» aunque guardaste la voz.** Se detectó una voz, pero el sistema puede no tener suficiente evidencia para asignarle un nombre. En la pestaña **Hablantes** de esa reunión, elegí **Gestionar identidad del hablante**, seleccioná el perfil, escuchá la muestra y pulsá **Vincular voz guardada**. También podés hacerlo para corregir un nombre incorrecto.
 - **Aparece «Hablante pendiente» en una palabra.** El sistema no pudo asignar ese fragmento a una voz con suficiente seguridad. Escuchalo en **Transcripción** y elegí el hablante correcto en la fila. Esto puede pasar al comienzo de una frase después de una pausa.
 - **Guardaste la muestra después de procesar una reunión.** Las reuniones anteriores conservan sus etiquetas. Podés vincular el perfil manualmente o usar **Reconstruir identificación** en la reunión y revisar las asignaciones resultantes. Si ya hiciste correcciones y solo falta un nombre, conviene vincularlo manualmente.

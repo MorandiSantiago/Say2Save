@@ -61,17 +61,22 @@ def extra_samples(original: Path) -> dict[int, Path]:
     return result
 
 
+TURN_TRIM_MS = 80
+MIN_TURN_MS = 320
+MAX_GROUPED_MS = 30_000
+
+
 def grouped_speech(audio: wave.Wave_read, ranges: list[tuple[int, int]]) -> bytes:
     """Join up to 30 s of exclusive speech, trimming 80 ms at each turn boundary."""
     if (audio.getframerate(), audio.getsampwidth(), audio.getnchannels()) != (16000, 2, 1):
         raise ValidationError("Expected normalized voice audio")
     pcm = bytearray()
-    remaining = 30 * 16000
+    remaining = MAX_GROUPED_MS * 16
     for start, end in ranges:
-        if end - start <= 320:
+        if end - start <= MIN_TURN_MS:
             continue
-        first = (start + 80) * 16
-        stop = min((end - 80) * 16, audio.getnframes(), first + remaining)
+        first = (start + TURN_TRIM_MS) * 16
+        stop = min((end - TURN_TRIM_MS) * 16, audio.getnframes(), first + remaining)
         if stop <= first:
             continue
         audio.setpos(first)

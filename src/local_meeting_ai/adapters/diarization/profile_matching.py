@@ -41,6 +41,7 @@ from .sherpa_onnx import EMBEDDING_FILES, EMBEDDING_URLS, _configure_cuda_dlls, 
 from .voice_sampling import (
     INITIAL_FRAGMENTS,
     centroid,
+    conversation_windows,
     exclusive_ranges,
     identify,
     sample_ranges,
@@ -354,6 +355,30 @@ class SherpaOnnxSpeakerProfileMatcher:
                     report(0.3 + 0.65 * index / len(speakers),
                            f"Matching speaker {index + 1} of {len(speakers)}")
                     intervals = clean.get(speaker, [])
+                    batches = (
+                        conversation_windows(intervals, duration)
+                        if len(speakers) > 1 and audio.getframerate() == 16000 else []
+                    )
+                    if batches:
+                        # Use one common query for all profiles. Never retry a failed vote
+                        # against another selection or count an invalid window as agreement.
+                        vectors = []
+                        for part, batch in enumerate(batches):
+                            check_cancelled()
+                            data = grouped_speech(audio, batch)
+                            if not data:
+                                break
+                            with wave.open(io.BytesIO(data), "rb") as joined:
+                                vectors.extend(vectors_for(
+                                    joined, None, "conversation", [(0, _validate_wave(joined))],
+                                    lambda *_: None,
+                                ))
+                            notice(part + 1, len(batches))
+                        if len(vectors) == len(batches):
+                            winner, _ = identify(vectors, known_vectors, threshold)
+                            if winner is not None:
+                                matches[speaker] = known_profiles[winner]
+                        continue
                     if augmented:
                         data = grouped_speech(audio, intervals)
                         if data:

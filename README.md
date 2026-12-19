@@ -9,9 +9,12 @@
 <p align="center">
   <a href="https://github.com/MorandiSantiago/Say2Save/releases/latest">Descargar para Windows x64</a> ·
   <a href="docs/DISTRIBUCION_WINDOWS.md">Instalar o actualizar</a> ·
+  <a href="docs/NOTAS_0.9.9.md">Versión 0.9.9</a> ·
   <a href="docs/VOCES.md">Reconocer voces</a> ·
   <a href="LICENSE">Licencia MIT</a>
 </p>
+
+**Estado del código fuente.** Esta revisión incluye mejoras posteriores al paquete 0.9.9. Cuando elegís **Continuar en segundo plano**, mantené abierta la aplicación para ver el aviso de finalización, error o cancelación. El instalador indica el tiempo transcurrido al preparar Nemotron. Consultá las [limitaciones del reconocimiento en conversaciones](docs/VOCES.md#si-el-nombre-no-aparece-o-es-incorrecto). Las descargas corresponden a la versión indicada en cada publicación.
 
 **Say2Save (S2S)** es una aplicación de escritorio para convertir conversaciones en una biblioteca de transcripciones que podés buscar, corregir y escuchar. En una reunión presencial basta con el micrófono de la computadora. Si ya tenés la conversación grabada, podés importar el archivo de audio o video.
 
