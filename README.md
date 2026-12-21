@@ -2,9 +2,9 @@
   <img src="src/local_meeting_ai/web/static/icons/mark.svg" width="80" alt="S2S">
 </p>
 
-<h1 align="center">Say2Save</h1>
+<h1 align="center">Say2Save (S2S)</h1>
 
-<p align="center"><strong>Grabá reuniones presenciales o importá conversaciones. Buscá una frase y volvé a escucharla.</strong></p>
+<p align="center"><strong>Grabá conversaciones, recuperá información y convertí tus reuniones en una memoria digital.</strong></p>
 
 <p align="center">
   <a href="https://github.com/MorandiSantiago/Say2Save/releases/latest">Descargar para Windows x64</a> ·
@@ -14,11 +14,27 @@
   <a href="LICENSE">Licencia MIT</a>
 </p>
 
-**Estado del código fuente.** Esta revisión incluye mejoras posteriores al paquete 0.9.9. Cuando elegís **Continuar en segundo plano**, mantené abierta la aplicación para ver el aviso de finalización, error o cancelación. El instalador indica el tiempo transcurrido al preparar Nemotron. Consultá las [limitaciones del reconocimiento en conversaciones](docs/VOCES.md#si-el-nombre-no-aparece-o-es-incorrecto). Las descargas corresponden a la versión indicada en cada publicación.
+¿Cuántas veces necesitaste recordar algo que se dijo en una reunión, recuperar una decisión o encontrar un compromiso sin tener que escuchar toda la grabación?
 
-**Say2Save (S2S)** es una aplicación de escritorio para convertir conversaciones en una biblioteca de transcripciones que podés buscar, corregir y escuchar. En una reunión presencial basta con el micrófono de la computadora. Si ya tenés la conversación grabada, podés importar el archivo de audio o video.
+**Say2Save (S2S)** es una aplicación de escritorio que permite grabar o importar conversaciones, transcribirlas automáticamente, diferenciar a los hablantes y almacenar la información de manera organizada para consultarla posteriormente.
 
-La transcripción y la búsqueda por texto se ejecutan en tu PC. Después de descargar los modelos podés trabajar sin Internet, sin una cuenta de Say2Save y sin pagar por minuto de audio.
+Su objetivo no es solamente transformar audio en texto, sino hacer que las conversaciones sean una fuente de información accesible, útil y reutilizable.
+
+## ¿Qué podés hacer con Say2Save?
+
+- Grabar reuniones presenciales o virtuales.
+- Importar grabaciones de audio y video.
+- Visualizar la transcripción mientras se desarrolla una conversación.
+- Diferenciar hablantes y reconocer voces previamente registradas con su consentimiento.
+- Buscar palabras o frases en el historial de reuniones.
+- Reproducir el momento exacto en el que se dijo algo.
+- Corregir transcripciones y organizar conversaciones.
+
+## Privacidad y autonomía
+
+La transcripción y la búsqueda se realizan localmente en tu computadora. Una vez instalados los modelos necesarios, Say2Save puede funcionar sin conexión a Internet, sin una cuenta, sin suscripciones y sin enviar tus grabaciones a servicios externos. Si decidís conectarlo a otra aplicación, revisá cómo esa aplicación utiliza los datos.
+
+Está pensado para profesionales, equipos de trabajo, estudiantes y cualquier persona que necesite recuperar información de sus conversaciones sin depender únicamente de su memoria o de anotaciones manuales.
 
 ## ¿Quién quedó en enviar el presupuesto?
 
@@ -73,6 +89,8 @@ Los números de hablante pueden cambiar entre reuniones. Si la coincidencia es i
 3. Abrí **Say2Save** desde el acceso directo. Para actualizar una instalación existente, cerrá la aplicación, guardá una copia de la carpeta de datos y ejecutá **Actualizar.bat** desde el paquete nuevo extraído por separado.
 
 La [guía de Windows](docs/DISTRIBUCION_WINDOWS.md) incluye requisitos, instrucciones de actualización y los pasos para compilar desde el código.
+
+**Estado del código fuente.** Esta revisión incluye mejoras posteriores al paquete 0.9.9. Cuando elegís **Continuar en segundo plano**, mantené abierta la aplicación para ver el aviso de finalización, error o cancelación. El instalador indica el tiempo transcurrido al preparar Nemotron. Consultá las [limitaciones del reconocimiento en conversaciones](docs/VOCES.md#si-el-nombre-no-aparece-o-es-incorrecto). Las descargas corresponden a la versión indicada en cada publicación.
 
 ## Cómo funciona el procesamiento local
 
