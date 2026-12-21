@@ -1923,6 +1923,34 @@
     }
   });
 
+  async function refreshActivity({ reportSuccess = false } = {}) {
+    const button = $("#refresh-activity");
+    const status = $("#activity-status");
+    const output = $("#activity-log-output");
+    if (button.disabled) return;
+    button.disabled = true;
+    status.textContent = t("activity.loading");
+    try {
+      const entries = await api("/api/activity");
+      output.value = entries.map((entry) => {
+        const time = window.Meet2Notes.formatLocaleDate(entry.timestamp, { timeStyle: "medium" });
+        return `[${time}] ${entry.level.toUpperCase()} ${entry.source} · ${entry.message}`;
+      }).join("\n");
+      output.scrollTop = output.scrollHeight;
+      status.textContent = !entries.length ? t("activity.empty")
+        : reportSuccess ? t("activity.updated") : "";
+    } catch {
+      status.textContent = t("activity.error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  $("#activity-diagnostics")?.addEventListener("toggle", (event) => {
+    if (event.currentTarget.open) void refreshActivity();
+  });
+  $("#refresh-activity")?.addEventListener("click", () => refreshActivity({ reportSuccess: true }));
+
   let diagnosticsFilename = "meet2notes-diagnostics.txt";
 
   $("#run-diagnostics")?.addEventListener("click", async (event) => {

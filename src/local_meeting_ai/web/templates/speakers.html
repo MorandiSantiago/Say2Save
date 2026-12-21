@@ -9,7 +9,7 @@
   </header>
   <div class="settings-tabs speakers-tabs" role="tablist"><button class="active" data-speaker-tab="directory">Voice directory</button><button data-speaker-tab="meetings">Meeting finder</button></div>
   <section class="panel speaker-panel" data-speaker-panel="directory">
-    <header class="speaker-directory-head"><div><h2>Saved voices</h2><p>Saved voice samples are used to recognize people in future meetings.</p></div><button class="button primary" id="add-speaker-profile">Add voice sample</button></header>
+    <header class="speaker-directory-head"><div><h2>Saved voices</h2><p>Saved voice samples are used to recognize people in future meetings.</p></div><button class="button primary" id="add-speaker-profile" data-i18n="takes.new">New speaker</button></header>
     <div class="speaker-profile-list" id="speaker-profile-list"></div>
   </section>
   <section class="panel speaker-panel" data-speaker-panel="meetings" hidden>
@@ -31,6 +31,11 @@
       <span>Speaker name</span>
       <input name="name" maxlength="100" required autofocus placeholder="e.g. Ana García">
     </label>
+    <aside class="voice-sample-tips">
+      <strong data-i18n="speakers.sample_tip_title">Tips for better recognition</strong>
+      <p data-i18n="speakers.sample_tip">We recommend 1 minute of natural speech without background noise or other voices. You can also use shorter samples and add more from different conversations.</p>
+      <p data-i18n="speakers.sample_limit">If someone speaks very little in a meeting, they may be hard to recognize even with a good sample.</p>
+    </aside>
     <fieldset class="speaker-sample-source">
       <legend data-i18n="speakers.sample_source">Sample source</legend>
       <label><input type="radio" name="sample_source" value="file" checked> <span data-i18n="speakers.sample_import">Import WAV or MP3</span></label>
@@ -49,7 +54,7 @@
           <option value="" data-i18n="speakers.default_microphone">Default microphone</option>
         </select>
       </label>
-      <p class="muted" data-i18n="speakers.recording_hint">Speak clearly for 15–60 seconds without music or other voices.</p>
+      <p class="muted" data-i18n="speakers.recording_hint">The microphone stops automatically after 1 minute. You can stop it sooner.</p>
       <label class="speaker-sample-consent">
         <input type="checkbox" id="speaker-sample-consent" disabled>
         <span data-i18n="speakers.microphone_consent">The person agrees to be recorded and to have their voice sample saved on this computer for recognition in future meetings.</span>
@@ -94,6 +99,23 @@
 <dialog class="modal compact-modal" id="manage-takes" aria-labelledby="manage-takes-title">
   <div class="modal-panel">
     <h2 id="manage-takes-title"></h2>
+    <aside class="voice-sample-tips">
+      <strong data-i18n="speakers.sample_tip_title">Tips for better recognition</strong>
+      <p data-i18n="speakers.sample_tip">We recommend 1 minute of natural speech without background noise or other voices. You can also use shorter samples and add more from different conversations.</p>
+      <p data-i18n="speakers.sample_limit">If someone speaks very little in a meeting, they may be hard to recognize even with a good sample.</p>
+    </aside>
+    <form id="upload-take" class="speaker-sample-recording">
+      <label><span data-i18n="takes.choose">Choose a WAV or MP3 with only this voice</span>
+        <input type="file" required accept=".wav,.mp3" id="take-file">
+      </label>
+      <audio id="take-file-preview" controls hidden></audio>
+      <label class="speaker-sample-consent"><input type="checkbox" id="take-file-consent" required disabled>
+        <span data-i18n="takes.consent"></span>
+      </label>
+      <button type="submit" class="button primary" disabled data-i18n="takes.save">Add to profile</button>
+      <p role="status" id="take-file-status"></p>
+    </form>
+    <h3 data-i18n="takes.saved_list">Additional samples</h3>
     <div id="manage-takes-list"></div>
     <form method="dialog"><button type="submit" class="button secondary" data-i18n="common.close">Close</button></form>
   </div>

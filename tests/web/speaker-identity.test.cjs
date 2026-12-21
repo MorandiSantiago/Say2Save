@@ -117,13 +117,14 @@ test("rename only persists the label after the separate confirmation", async () 
   assert.equal(ui.detail.speakers[0].profile_id, null);
 });
 
-test("canceling a saved voice rename sends the draft only in the read-only lookup body", async () => {
+test("blocking a duplicate saved voice rename sends the draft only in the read-only lookup body", async () => {
   const speakers = fs.readFileSync("src/local_meeting_ai/web/static/js/speakers.js", "utf8");
   const start = speakers.indexOf("  async function renameProfile(");
   const end = speakers.indexOf('  document.addEventListener("click"', start);
   const requests = [];
   const context = {
     prompt: () => "otra voz",
+    alert: message => assert.equal(message, "identity.duplicate_name"),
     confirm: () => false,
     t: (key) => key,
     api: async (route, options) => {

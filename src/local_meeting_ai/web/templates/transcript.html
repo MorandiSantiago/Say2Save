@@ -292,37 +292,6 @@
       </div>
     </section>
   </section>
-  <div
-    class="workspace-resizer"
-    id="activity-log-resizer"
-    role="separator"
-    tabindex="0"
-    aria-label="Resize activity log"
-    aria-orientation="horizontal"
-    aria-controls="activity-log-card"
-    aria-valuemin="44"
-    aria-valuemax="420"
-    aria-valuenow="180"
-    title="Drag to resize the activity log"
-  ><span></span></div>
-  <section class="activity-log-card panel" id="activity-log-card" aria-labelledby="activity-log-title">
-    <header class="activity-log-header">
-      <div>
-        <span class="activity-live-indicator"><i></i> Live</span>
-        <h2 id="activity-log-title">Activity log</h2>
-        <p>Engine loading, configuration changes, transcription progress and errors.</p>
-      </div>
-      <button type="button" class="text-button" id="clear-activity-log">Clear view</button>
-    </header>
-    <textarea
-      id="activity-log-output"
-      class="activity-log-output"
-      readonly
-      spellcheck="false"
-      aria-label="Say2Save activity events"
-      placeholder="Waiting for application events…"
-    ></textarea>
-  </section>
   </div>
 </div>
 
@@ -477,13 +446,7 @@
       </li>
       {% endif %}
       </ol>
-      <section class="postprocess-log-section" aria-labelledby="postprocess-log-title">
-        <div>
-          <strong id="postprocess-log-title">Processing log</strong>
-          <small>Live details from the local engines</small>
-        </div>
-        <textarea id="postprocess-log" readonly spellcheck="false" aria-live="polite" aria-label="Transcription processing log"></textarea>
-      </section>
+      <p id="postprocess-stage-message" class="postprocess-stage-message" role="status"></p>
       <div class="postprocess-actions">
         <button type="button" class="button danger postprocess-discard" id="postprocess-cancel-all">Cancel and discard meeting</button>
         <button type="button" class="button secondary hidden" id="postprocess-cancel-reprocess">Cancel reprocessing</button>
@@ -662,7 +625,6 @@
       <button type="button" class="button secondary" data-close-speaker-identity data-i18n="common.cancel">Cancel</button>
       <button type="button" class="button secondary" id="speaker-identity-unlink" data-i18n="identity.unlink">Use generic label</button>
       <button type="button" class="button secondary" id="speaker-identity-rename-only" hidden data-i18n="identity.rename_only">Rename only</button>
-      <button type="button" class="button secondary" id="speaker-identity-homonym" hidden data-i18n="identity.save_separate">Save as a separate voice</button>
       <button type="submit" class="button primary" data-i18n="identity.link">Link saved voice</button>
     </div>
   </form>

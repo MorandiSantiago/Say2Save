@@ -152,31 +152,22 @@ function setup({ recordingSupported = true, upload = async () => {}, confirm = (
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-test('creates a separate homonym only after explicit confirmation', async () => {
-  for (const approved of [false, true]) {
-    const ui = setup({
-      confirm: () => approved,
-      upload: async (path, options) => {
-        if (path === '/api/speaker-profiles/candidates') return [{ id: 7, name: 'Test Voice' }];
-        if (!options.body.has('allow_homonym')) {
-          throw Object.assign(new Error('Duplicate'), { code: 'ConfirmationRequiredError' });
-        }
-      },
-    });
-    ui.open();
-    ui.form.elements.name.value = '  test voice ';
-    ui.form.elements.file.files = [new File(['synthetic WAV'], 'sample.wav', { type: 'audio/wav' })];
-    ui.submit();
-    await flush();
-    assert.equal(ui.requests[0].allowHomonym, null);
-    assert.equal(ui.requests[1].path, '/api/speaker-profiles/candidates');
-    assert.equal(ui.requests[1].method, 'POST');
-    assert.equal(ui.requests[1].mode, 'same-origin');
-    assert.deepEqual(JSON.parse(ui.requests[1].body), { name: 'test voice' });
-    assert.equal(ui.requests.length, approved ? 3 : 2);
-    assert.equal(ui.requests[2]?.allowHomonym, approved ? 'true' : undefined);
-    assert.equal(ui.dialog.open, !approved);
-  }
+test('a duplicate cannot be accepted or resubmitted with an override', async () => {
+  const ui = setup({
+    confirm: () => assert.fail('no override'),
+    upload: async () => {
+      throw Object.assign(new Error('Duplicate'), { code: 'ConfirmationRequiredError' });
+    },
+  });
+  ui.open();
+  ui.form.elements.name.value = '  test voice ';
+  ui.form.elements.file.files = [new File(['synthetic WAV'], 'sample.wav', { type: 'audio/wav' })];
+  ui.submit();
+  await flush();
+  assert.equal(ui.requests.length, 1);
+  assert.equal(ui.requests[0].allowHomonym, null);
+  assert.equal(ui.dialog.open, true);
+  assert.equal(ui.element('#speaker-sample-error').textContent, 'identity.duplicate_name');
 });
 
 test('records from the selected microphone and only posts reviewed audio on explicit save', async () => {

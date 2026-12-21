@@ -86,3 +86,34 @@ test("removing a take requires confirmation and targets only that meeting", asyn
   assert.equal(calls[1][1].method, "DELETE");
   assert.equal(list.textContent, "takes.none");
 });
+
+test("direct upload needs playback and consent, uses the selected profile and resets", async () => {
+  const { context, calls, el } = setup();
+  context.FormData = FormData;
+  context.api = async (url, opts) => { calls.push([url, opts]); return opts ? -25 : []; };
+  await context.manageTakes({ id: 7, name: "Demo" });
+  const form = el("#upload-take"), list = el("#manage-takes-list");
+  list.children = [];
+  list.insertAdjacentHTML = (_, row) => { list.html = row; };
+  const input = el("#take-file"), audio = el("#take-file-preview");
+  const consent = el("#take-file-consent");
+  input.files = [new File(["synthetic"], "take.mp3")];
+  input.onchange();
+  const submit = () => form.onsubmit({ preventDefault() {} });
+  await submit();
+  assert.equal(calls.length, 1);
+  audio.currentSrc = audio.src;
+  audio.onplaying();
+  await submit();
+  assert.equal(calls.length, 1);
+  consent.checked = true;
+  consent.onchange();
+  await submit();
+  assert.equal(calls[1][0], "/api/speaker-profiles/7/takes");
+  assert.equal(calls[1][1].body.get("consent"), "true");
+  assert.equal(calls[1][1].body.get("file").name, "take.mp3");
+  assert.match(list.html, /takes\/-25/);
+  assert.equal(consent.checked, false);
+  assert.equal(audio.hidden, true);
+  assert.equal(calls[2][0], "blob:test");
+});

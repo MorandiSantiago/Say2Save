@@ -79,7 +79,7 @@ def test_profile_name_lookup_requires_local_origin_and_json(client):
     assert client.get("/api/speaker-profiles").json() == response.json()
 
 
-def test_unicode_candidates_and_explicit_homonyms_on_upload_and_rename(client, monkeypatch):
+def test_unicode_candidates_and_reject_homonyms_on_upload_and_rename(client, monkeypatch):
     container = client.app.state.container
     original = container.speaker_profiles.create(name="José\u00a0Straße", sample_path=None)
     name = "JOSE\u0301  STRASSE"
@@ -102,20 +102,18 @@ def test_unicode_candidates_and_explicit_homonyms_on_upload_and_rename(client, m
     normalize.assert_not_awaited()
 
     homonym = client.post(endpoint, data={"name": name, "allow_homonym": "true"}, files=files)
-    assert homonym.status_code == 201, homonym.text
-    assert homonym.json()["id"] != original.id
-    assert homonym.json()["name"] == name
-    normalize.assert_awaited_once()
+    assert homonym.status_code == 409
+    normalize.assert_not_awaited()
 
     third = container.speaker_profiles.create(name="Otra persona", sample_path=None)
     assert client.patch(f"{endpoint}/{third.id}", json={"name": name}).status_code == 409
     updated = client.patch(f"{endpoint}/{third.id}", json={"name": name, "allow_homonym": True})
-    assert updated.status_code == 200
-    assert updated.json()["id"] == third.id
+    assert updated.status_code == 422
+    assert container.speaker_profiles.get(third.id).name == third.name
     matches = client.post(
         f"{endpoint}/candidates", json={"name": "josé strasse"}, headers=local,
     ).json()
-    assert {item["id"] for item in matches} == {original.id, homonym.json()["id"], third.id}
+    assert {item["id"] for item in matches} == {original.id}
     assert container.speaker_profiles.get(original.id).name == "José\u00a0Straße"
 
 
@@ -305,8 +303,14 @@ def test_identity_uses_ids_and_rejects_invalid_or_unrelated_requests(client, spe
     speaker = container.transcriptions.speakers_for_transcription(first)[0]
     original = container.speaker_profiles.create(name="Shared name", sample_path=None)
     other = container.speaker_profiles.create(
-        name="Shared name", sample_path=None, allow_homonym=True,
+        name="Other name", sample_path=None,
     )
+    # Historical homonyms remain independently addressable by ID.
+    with container.speaker_profiles.database.transaction() as connection:
+        connection.execute(
+            "UPDATE speaker_profiles SET name=? WHERE id=?", (original.name, other.id),
+        )
+    other = container.speaker_profiles.get(other.id)
     endpoint = f"/api/transcriptions/{first}/speakers/{speaker.id}/identity"
     assert client.patch(endpoint, json={}).status_code == 422
     assert client.patch(endpoint, json={"profile_id": 999}).status_code == 404
@@ -463,7 +467,7 @@ def test_deleting_profile_keeps_or_clears_historical_labels(
 
 
 @pytest.mark.parametrize("draft_name", [None, "Voz de prueba"])
-def test_remember_requires_homonym_confirmation_before_extracting_voice(
+def test_remember_rejects_homonyms_before_extracting_voice(
     client, speaker_versions, monkeypatch, draft_name,
 ):
     container, _, _, make_version = speaker_versions
@@ -486,14 +490,10 @@ def test_remember_requires_homonym_confirmation_before_extracting_voice(
     assert container.transcriptions.get_speaker(speaker.id) == speaker
 
     remembered = client.post(endpoint, params={"allow_homonym": "true"}, **payload)
-    assert remembered.status_code == 201
-    profile_id = remembered.json()["id"]
-    assert profile_id != first.id
-    updated = container.transcriptions.get_speaker(speaker.id)
-    assert updated.profile_id == profile_id
-    assert updated.identity_manual
-    assert updated.display_name == first.name
-    export.assert_awaited_once()
+    assert remembered.status_code == 409
+    assert container.speaker_profiles.get(first.id).name == first.name
+    assert container.transcriptions.get_speaker(speaker.id) == speaker
+    export.assert_not_awaited()
 
 
 def test_remember_draft_keeps_original_label_if_sample_fails(client, speaker_versions, monkeypatch):
@@ -700,3 +700,106 @@ def test_extra_voice_take_needs_manual_link_consent_and_unchanged_preview(
     assert client.post(take, headers=headers, json=payload).status_code == 204
     container.speaker_service.delete_profile(profile.id)
     assert not list(original.parent.glob(f"voice-{profile.id}.*"))
+
+
+@pytest.mark.parametrize(("language", "label"), [("es", "Hablante 1"), ("en", "Speaker 1")])
+def test_speaker_downloads_follow_ui_language(
+    client, speaker_versions, monkeypatch, language, label,
+):
+    container, _, _, make_version = speaker_versions
+    version = make_version()
+    speaker = container.transcriptions.speakers_for_transcription(version)[0]
+    endpoint = f"/api/transcriptions/{version}/speakers/{speaker.id}"
+    client.put("/api/settings", json={"ui_language": language}).raise_for_status()
+
+    async def export(source, destination, ranges, **options):
+        destination.write_bytes(b"synthetic audio")
+
+    monkeypatch.setattr(container.speaker_service.exporter, "export_audio_ranges", export)
+    for route, extension in [("text", "txt"), ("audio", "wav")]:
+        response = client.get(f"{endpoint}/{route}")
+        assert response.is_success
+        assert response.headers["content-disposition"] == (
+            f'attachment; filename="{label.replace(" ", "-")}.{extension}"'
+        )
+        if route == "text":
+            assert response.text.splitlines() == [label, "", "First"]
+
+    client.patch(
+        f"/api/speakers/{speaker.id}", params={"transcription_id": version},
+        json={"display_name": "Speaker 4"},
+    ).raise_for_status()
+    renamed = container.transcriptions.speakers_for_transcription(version)[0]
+    response = client.get(f"/api/transcriptions/{version}/speakers/{renamed.id}/text")
+    assert response.text.splitlines()[0] == "Speaker 4"
+    assert 'filename="Speaker-4.txt"' in response.headers["content-disposition"]
+
+def test_direct_take_upload_is_private_removable_and_bounded(client, monkeypatch):
+    container = client.app.state.container
+    profile = container.speaker_profiles.create(name="Demo", sample_path=None)
+    original = container.storage.speaker_profile_path(profile.id)
+    container.speaker_profiles.update(profile.id, sample_path=str(original))
+    url = f"/api/speaker-profiles/{profile.id}/takes"
+    headers = {"Origin": "http://testserver"}
+
+    def sample(value):
+        data = io.BytesIO()
+        with wave.open(data, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", ""))
+            wav.writeframes(bytes([value, 0]) * 32000)
+        return data.getvalue()
+
+    original.write_bytes(sample(1))
+    normalize = AsyncMock(side_effect=lambda src, dst, **kw: dst.write_bytes(src.read_bytes()))
+    monkeypatch.setattr(
+        container.speaker_service.normalizer, "normalize_for_transcription", normalize,
+    )
+
+    def send(value, *, consent=True, origin=headers, filename="demo.wav"):
+        return client.post(url, files={"file": (filename, sample(value))},
+                           headers=origin, data={"consent": str(consent)})
+
+    assert send(2, origin={}).status_code == 403
+    assert send(2, consent=False).status_code == 422
+    assert send(2, filename="bad.txt").status_code == 422
+    normalize.assert_not_awaited()
+    assert send(0).status_code == 422
+    assert send(1).status_code == 422
+    result = send(2)
+    assert result.status_code == 201, result.text
+    key = result.json()
+    assert key < 0 and client.get(url).json() == [key]
+    assert client.get(f"{url}/{key}").content == sample(2)
+    assert send(2).status_code == 422
+    assert send(3).status_code == 201
+    assert send(4).status_code == 422
+    assert client.delete(f"{url}/{key}", headers=headers).status_code == 204
+    assert client.get(f"{url}/{key}").status_code == 404
+    assert original.read_bytes() == sample(1)
+    assert not list((original.parent / "uploads").iterdir())
+    assert len(container.speaker_profiles.list()) == 1
+    assert client.delete(f"/api/speaker-profiles/{profile.id}", headers=headers).status_code == 204
+    assert not list(original.parent.glob("*.wav"))
+
+def test_direct_mp3_normalizes_without_importing_meeting(client):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("FFmpeg is required for the synthetic MP3")
+    headers = {"Origin": "http://testserver"}
+
+    def clip(hz):
+        return subprocess.check_output([
+            ffmpeg, "-v", "error", "-f", "lavfi", "-i", f"sine=frequency={hz}:duration=2",
+            "-f", "mp3", "pipe:1",
+        ])
+
+    url = "/api/speaker-profiles"
+    first = client.post(url, data={"name": "Demo"}, files={"file": ("first.mp3", clip(440))})
+    assert first.status_code == 201, first.text
+    directory = f"{url}/{first.json()['id']}/takes"
+    result = client.post(directory, headers=headers, data={"consent": "true"},
+                         files={"file": ("second.mp3", clip(540))})
+    assert result.status_code == 201, result.text
+    with wave.open(io.BytesIO(client.get(f"{directory}/{result.json()}").content)) as wav:
+        assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (16000, 1, 2)
+    assert client.get(url).json()[0]["meeting_count"] == 0

@@ -57,13 +57,74 @@
     const ids = await api(endpoint);
     stopVoice();
     document.querySelector("#manage-takes-title").textContent = `${t("takes.list")} · ${profile.name}`;
-    list.innerHTML = ids.map(id => `<div>
-      <strong>${escape(t("takes.source", { id }))}</strong>
+    const form = document.querySelector("#upload-take");
+    const input = document.querySelector("#take-file");
+    const audio = document.querySelector("#take-file-preview");
+    const consent = document.querySelector("#take-file-consent");
+    const save = form.querySelector("button");
+    const status = document.querySelector("#take-file-status");
+    let url = null, saving = false;
+    function resetPreview() {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      audio.hidden = true;
+      if (url) URL.revokeObjectURL(url);
+      url = null;
+      consent.checked = false;
+      consent.disabled = save.disabled = true;
+    }
+    resetPreview();
+    input.disabled = false;
+    input.value = status.textContent = "";
+    input.onchange = () => {
+      resetPreview();
+      status.textContent = "";
+      if (!input.files[0]) return;
+      url = URL.createObjectURL(input.files[0]);
+      audio.src = url;
+      audio.hidden = false;
+      status.textContent = t("takes.listen");
+    };
+    audio.onplaying = () => {
+      if (url && audio.currentSrc === url && !saving) consent.disabled = false;
+    };
+    consent.onchange = () => { save.disabled = !consent.checked || consent.disabled; };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!url || saving || !consent.checked || consent.disabled) return;
+      const body = new FormData();
+      body.set("file", input.files[0]);
+      body.set("consent", "true");
+      saving = input.disabled = consent.disabled = save.disabled = true;
+      status.textContent = t("takes.saving");
+      try {
+        const id = await api(endpoint, {
+          method: "POST", mode: "same-origin", referrerPolicy: "same-origin", body,
+        });
+        if (list.onclick !== removeTake) return;
+        if (!list.children.length) list.textContent = "";
+        list.insertAdjacentHTML("beforeend", row(id));
+        resetPreview();
+        input.value = "";
+        status.textContent = t("takes.saved");
+      } catch (error) {
+        if (list.onclick !== removeTake) return;
+        status.textContent = error.message;
+        consent.disabled = save.disabled = false;
+      } finally {
+        saving = false;
+        if (list.onclick === removeTake) input.disabled = false;
+      }
+    };
+    const row = id => `<div>
+      <strong>${escape(id < 0 ? t("takes.uploaded") : t("takes.source", { id }))}</strong>
       <audio controls preload="none" src="${endpoint}/${id}"></audio>
       <button type="button" class="text-button danger" data-remove-take="${id}">${escape(t("takes.remove"))}</button>
-    </div>`).join("");
+    </div>`;
+    list.innerHTML = ids.map(row).join("");
     if (!ids.length) list.textContent = t("takes.none");
-    list.onclick = async event => {
+    const removeTake = async event => {
       const button = event.target.closest("[data-remove-take]");
       if (!button || !confirm(t("takes.ask"))) return;
       button.disabled = true;
@@ -79,7 +140,11 @@
         alert(error.message);
       }
     };
+    list.onclick = removeTake;
     dialog.onclose = () => {
+      list.onclick = null;
+      resetPreview();
+      input.value = "";
       list.querySelectorAll("audio").forEach(audio => audio.pause());
       list.replaceChildren();
     };
@@ -93,14 +158,16 @@
       method: "POST", mode: "same-origin", referrerPolicy: "same-origin",
       body: JSON.stringify({ name }),
     });
-    const others = matches.filter((item) => item.id !== profile.id);
-    if (others.length && !confirm(t("identity.duplicate_name", {
-      profiles: others.map((item) => t("identity.profile_option", item)).join(", "),
-    }))) return;
-    await api(`/api/speaker-profiles/${profile.id}`, {
-      method: "PATCH", mode: "same-origin", referrerPolicy: "same-origin",
-      body: JSON.stringify({ name, allow_homonym: Boolean(others.length) }),
-    });
+    if (matches.some(item => item.id !== profile.id)) return alert(t("identity.duplicate_name"));
+    try {
+      await api(`/api/speaker-profiles/${profile.id}`, {
+        method: "PATCH", mode: "same-origin", referrerPolicy: "same-origin",
+        body: JSON.stringify({ name }),
+      });
+    } catch (error) {
+      if (error.code === "ConfirmationRequiredError") return alert(t("identity.duplicate_name"));
+      throw error;
+    }
     await load();
   }
 

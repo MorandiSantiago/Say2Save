@@ -107,11 +107,6 @@ html[data-theme] .text-button.danger { color: #b42318; }
 html[data-theme="dark"] .text-button.danger { color: #ffb4ad; }
 html[data-theme] .text-button.danger:hover { background: var(--red-pale); }
 
-html[data-theme] .activity-log-output {
-  background: var(--paper);
-  color: var(--ink-soft);
-}
-
 .brand .say2save-mark,
 .mobile-brand .say2save-mark {
   display: grid;
@@ -274,5 +269,8 @@ html[data-theme] .library-hit strong { color: var(--accent); }
 #extra-take .speaker-sample-consent input { width: auto; flex: none; margin-top: 4px; }
 #take-error:empty { display: none; }
 #manage-takes-list > div { padding: 12px 0; border-bottom: 1px solid var(--border); }
-#manage-takes-list button, #manage-takes form { justify-self: end; }
+#manage-takes-list button, #manage-takes form[method="dialog"] { justify-self: end; }
+#upload-take, #take-file { min-width: 0; max-width: 100%; }
+#upload-take .speaker-sample-consent input { width: auto; flex: none; }
+#take-file-status:empty { display: none; }
 #take-title, #manage-takes-title { overflow-wrap: anywhere; }

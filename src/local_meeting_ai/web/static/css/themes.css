@@ -542,47 +542,6 @@
   background: #172d4d;
 }
 
-[data-theme="dark"] :is(
-  .activity-log-card
-) {
-  color: var(--ink);
-  background: var(--panel);
-  border-color: var(--line);
-}
-
-[data-theme="dark"] .activity-log-header {
-  border-color: var(--line);
-}
-
-[data-theme="dark"] .activity-log-header h2 {
-  color: #edf2fa;
-}
-
-[data-theme="dark"] .activity-log-header p {
-  color: #8793a6;
-}
-
-[data-theme="dark"] .activity-log-output {
-  color: #bfcadb;
-  background: #0f1621;
-}
-
-[data-theme="dark"] .workspace-resizer span {
-  background: #46546b;
-}
-
-[data-theme="dark"] .workspace-resizer:hover::before,
-[data-theme="dark"] .workspace-resizer:focus-visible::before,
-[data-theme="dark"] .workspace-resizer.dragging::before {
-  background: #17243a;
-}
-
-[data-theme="dark"] .workspace-resizer:hover span,
-[data-theme="dark"] .workspace-resizer:focus-visible span,
-[data-theme="dark"] .workspace-resizer.dragging span {
-  background: #80adff;
-}
-
 [data-theme="dark"] :is(.theme-toggle, .minimal-settings-link, .button.secondary, .icon-button) {
   color: #b9c5d6;
   background: #171f2c;

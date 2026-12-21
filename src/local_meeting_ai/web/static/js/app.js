@@ -248,19 +248,47 @@
     }[jobType] || jobType.replaceAll("_", " ");
   }
 
+  function jobProgressMessage(job) {
+    const statusKey = {
+      queued: "job.waiting",
+      paused: "job.paused",
+      completed: "job.completed",
+      cancelled: "job.cancelled",
+      failed: "job.failed",
+    }[job.status];
+    if (statusKey) return t(statusKey);
+    const message = job.message || "";
+    const model = /^Loading the (tiny|base|small|medium|large-v3|turbo|distil-large-v3) model$/.exec(message);
+    if (model) return t("job.loading_model", { model: model[1] });
+    const segments = /^Transcribed (\d+) segments$/.exec(message);
+    if (segments) return t("job.transcribed_segments", { count: Number(segments[1]) });
+    const turns = /^Transcribed (\d+) speaker turns$/.exec(message);
+    if (turns) return t("job.transcribed_turns", { count: Number(turns[1]) });
+    const elapsed = /^(?:diarize|nvidia-nemotron-3-diarization) speaker analysis still running · ((?:\d+m )?\d+s) elapsed · percentage unavailable$/.exec(message);
+    if (elapsed) return t("job.identifying_elapsed", { time: elapsed[1] });
+    if (message === "Matching saved voice profiles") return t("job.matching");
+    const speakers = /^Nemotron 3 detected (\d+) speakers$/.exec(message);
+    if (speakers) return t("job.detected_speakers", { count: Number(speakers[1]) });
+    return t({
+      transcribe: "job.transcribing",
+      diarize: "job.identifying",
+      summarize: "job.summarizing",
+      normalize_audio: "job.normalizing",
+    }[job.job_type] || "audio.working");
+  }
+
   function renderJobCard(job, cancellable = true) {
     const progress = Math.round((job.progress || 0) * 100);
     const active = ["queued", "running", "paused"].includes(job.status);
-    const error = job.error_text
-      ? `<p class="job-error">${escapeHTML(translateLiteral(job.error_text))}</p>`
-      : `<p>${escapeHTML(translateLiteral(job.message || "Waiting"))}</p>`;
+    const messageClass = job.status === "failed" ? ' class="job-error"' : "";
+    const message = `<p${messageClass}>${escapeHTML(jobProgressMessage(job))}</p>`;
     return `
       <article class="job-card" data-job-id="${escapeHTML(job.uuid)}">
         <div class="job-card-head">
           <strong>${escapeHTML(jobLabel(job.job_type))}</strong>
           <span class="status-badge status-${escapeHTML(job.status)}">${escapeHTML(job.status)}</span>
         </div>
-        ${error}
+        ${message}
         ${active ? `
           <div class="progress-track"><span style="width:${progress}%"></span></div>
           <div class="job-card-actions">
@@ -907,6 +935,7 @@
     escapeHTML,
     formatDate,
     formatLocaleDate,
+    jobProgressMessage,
     t,
     applyLanguage,
     formatDuration,

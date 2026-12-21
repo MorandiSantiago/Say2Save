@@ -1,21 +1,70 @@
 # Loaded by install.ps1 from the verified pilot ZIP.
+function Get-PilotArchiveSha256 {
+    param([string]$Path)
+    # The background process does not load the bootstrap script or extra modules.
+    $Sha256 = [Security.Cryptography.SHA256]::Create()
+    try {
+        $Stream = [IO.File]::OpenRead($Path)
+        try { return [BitConverter]::ToString($Sha256.ComputeHash($Stream)).Replace('-', '') }
+        finally { $Stream.Dispose() }
+    } finally { $Sha256.Dispose() }
+}
+
 function Get-PilotDownload {
-    param([string]$Name, [string]$Url, [string]$Hash)
+    param([string]$Name, [string]$Url, [string]$Hash, [string]$Temp)
     $Cache = Join-Path $InstallerRoot ".pilot-downloads"
     New-Item -ItemType Directory -Path $Cache -Force | Out-Null
     $File = Join-Path $Cache $Name
-    if ((Test-Path -LiteralPath $File) -and (Get-InstallerSha256 $File) -eq $Hash) {
+    if ((Test-Path -LiteralPath $File -PathType Leaf) -and
+        (Get-PilotArchiveSha256 $File) -eq $Hash) {
         return $File
     }
-    $Temp = "$File.$([guid]::NewGuid()).partial"
+    if (-not $Temp) { $Temp = "$File.$([guid]::NewGuid()).partial" }
     try {
         Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Temp
-        if ((Get-InstallerSha256 $Temp) -ne $Hash) { throw "SHA-256 incorrecto: $Name" }
+        if ((Get-PilotArchiveSha256 $Temp) -ne $Hash) {
+            throw "SHA-256 incorrecto: $Name"
+        }
         Move-Item -LiteralPath $Temp -Destination $File -Force
     } finally {
         if (Test-Path -LiteralPath $Temp) { Remove-Item -LiteralPath $Temp }
     }
     return $File
+}
+
+function Get-PilotAudioPrerequisites {
+    $Python = @("python.3.12.10.zip", "https://api.nuget.org/v3-flatcontainer/python/3.12.10/python.3.12.10.nupkg", "0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8")
+    $Ffmpeg = @("ffmpeg-7.1.1-essentials_build.zip", "https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-essentials_build.zip", "04861d3339c5ebe38b56c19a15cf2c0cc97f5de4fa8910e4d47e5e6404e4a2d4")
+    $Cache = Join-Path $InstallerRoot ".pilot-downloads"
+    # Verify any previously downloaded files on the usual path. Use a second
+    # process only when both archives are missing from this installation.
+    if ((Test-Path -LiteralPath (Join-Path $Cache $Python[0])) -or
+        (Test-Path -LiteralPath (Join-Path $Cache $Ffmpeg[0]))) {
+        $PythonSetup = Get-PilotDownload @Python
+        $MediaZip = Get-PilotDownload @Ffmpeg
+    } else {
+        $Setup = Join-Path $PSScriptRoot "pilot-setup.ps1"
+        $Partial = Join-Path $Cache "$($Ffmpeg[0]).$([guid]::NewGuid()).partial"
+        $Job = Start-Job -ArgumentList $Setup, $InstallerRoot, $Partial, $Ffmpeg[0], $Ffmpeg[1], $Ffmpeg[2] -ScriptBlock {
+            param($Setup, $InstallerRoot, $Partial, $Name, $Url, $Hash)
+            $ErrorActionPreference = "Stop"
+            $ProgressPreference = "SilentlyContinue"
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            . $Setup
+            Get-PilotDownload $Name $Url $Hash -Temp $Partial
+        }
+        try {
+            $PythonSetup = Get-PilotDownload @Python
+            $MediaZip = Receive-Job -Job $Job -Wait -ErrorAction Stop
+            if ($Job.State -ne "Completed" -or -not $MediaZip) {
+                throw "No se pudo preparar FFmpeg. Volve a intentar en esta carpeta."
+            }
+        } finally {
+            Remove-Job -Job $Job -Force
+            if (Test-Path -LiteralPath $Partial) { Remove-Item -LiteralPath $Partial }
+        }
+    }
+    return @{ Python = $PythonSetup; Ffmpeg = $MediaZip }
 }
 
 function Expand-PilotWindow {
@@ -111,11 +160,10 @@ function Install-OnlinePilot {
     Write-Host "M2N_STEP:1"
     if ($Lock.desktop) { Install-PilotWindow }
     Write-Host "M2N_STEP:2"
-    $PythonSetup = Get-PilotDownload "python.3.12.10.zip" "https://api.nuget.org/v3-flatcontainer/python/3.12.10/python.3.12.10.nupkg" "0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8"
-    $MediaZip = Get-PilotDownload "ffmpeg-7.1.1-essentials_build.zip" "https://github.com/GyanD/codexffmpeg/releases/download/7.1.1/ffmpeg-7.1.1-essentials_build.zip" "04861d3339c5ebe38b56c19a15cf2c0cc97f5de4fa8910e4d47e5e6404e4a2d4"
+    $Prerequisites = Get-PilotAudioPrerequisites
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $Media = New-Item -ItemType Directory -Force (Join-Path $InstallerRoot "payload\ffmpeg")
-    $Archive = [IO.Compression.ZipFile]::OpenRead($MediaZip)
+    $Archive = [IO.Compression.ZipFile]::OpenRead($Prerequisites.Ffmpeg)
     try {
         foreach ($Name in @("ffmpeg.exe", "ffprobe.exe")) {
             $Entry = $Archive.GetEntry("ffmpeg-7.1.1-essentials_build/bin/$Name")
@@ -124,7 +172,7 @@ function Install-OnlinePilot {
         }
     } finally { $Archive.Dispose() }
     Write-Host "M2N_STEP:3"
-    Initialize-PilotPython $PythonSetup
+    Initialize-PilotPython $Prerequisites.Python
     Write-Host "M2N_STEP:4"
     Invoke-Checked $EnvironmentPython @("-m","pip","--isolated","install","--index-url","https://pypi.org/simple","--require-hashes","--only-binary=:all:","--disable-pip-version-check","-r","requirements-windows.txt")
     Write-Host "Instalando Say2Save..."

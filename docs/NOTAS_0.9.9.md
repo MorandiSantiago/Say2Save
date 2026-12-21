@@ -2,6 +2,13 @@
 
 Esta versión fija las dependencias del entorno de Nemotron y aclara los mensajes de instalación, actualización y arranque. Conserva Base para el directo, Turbo para el texto final, Nemotron para separar hablantes y TitaNet Small para reconocer voces. Los modelos y los umbrales no cambian.
 
+## Qué cambia para vos
+
+- **Instalación.** Nemotron se prepara en paralelo con los demás modelos. El asistente muestra el tiempo de espera y registra las duraciones en `install-timing.tsv`. La duración total depende de la conexión y el equipo.
+- **Hablantes.** Usá **Nuevo hablante** para crear un perfil con nombre único o **Agregar muestras** para incorporar una grabación con permiso, sin crear otra reunión. El reconocimiento aprovecha mejor las intervenciones breves, aunque puede dejar voces sin nombre.
+- **Procesamiento.** Si elegís continuar en segundo plano, mantené abierta la aplicación para ver el resultado. Consultá el Registro de actividad en Ajustes.
+- **Interfaz.** Se corrigieron los clics fuera de los controles generales y las etiquetas de hablante en la exportación de texto. La búsqueda por palabras sigue disponible. La pestaña de búsqueda avanzada queda oculta.
+
 ## Instalar o actualizar
 
 1. Descargá `Say2Save-0.9.9-win64.zip`, `SHA256SUMS.txt` y `MANUAL_SAY2SAVE.md`. En PowerShell ejecutá `Get-FileHash .\Say2Save-0.9.9-win64.zip -Algorithm SHA256` y compará la huella con la publicada. Si difiere, detenete.

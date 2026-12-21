@@ -91,3 +91,15 @@
 [data-theme="dark"] .saved-voice small {
   color: #91a0b5;
 }
+
+.voice-sample-tips {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border, #e1e7ef);
+  border-radius: 10px;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.voice-sample-tips p { margin: 0; }

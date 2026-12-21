@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import secrets
 import threading
 import wave
 from contextlib import ExitStack
@@ -22,12 +23,13 @@ from local_meeting_ai.domain.errors import (
     NotFoundError,
     ValidationError,
 )
-from local_meeting_ai.domain.protocols import AudioNormalizer, AudioRangeExporter
+from local_meeting_ai.domain.protocols import AsyncUpload, AudioNormalizer, AudioRangeExporter
 from local_meeting_ai.domain.voice_samples import (
     MAX_VOICE_TAKES,
     extra_samples,
     grouped_speech,
     join_samples,
+    normalized_pcm,
     sample_boundary,
 )
 from local_meeting_ai.infrastructure.database.repositories import (
@@ -74,10 +76,10 @@ class SpeakerService:
         return self.profiles.meetings_for_profiles(profile_ids)
 
     def rename_profile(
-        self, profile_id: int, name: str, *, allow_homonym: bool = False,
+        self, profile_id: int, name: str,
     ) -> SpeakerProfile:
         profile = self.profiles.update(
-            profile_id, name=_profile_name(name), allow_homonym=allow_homonym,
+            profile_id, name=_profile_name(name),
         )
         if not profile:
             raise NotFoundError("Saved voice not found")
@@ -132,6 +134,46 @@ class SpeakerService:
         if not path.is_relative_to(profile_root) or not path.is_file():
             raise NotFoundError("Saved voice sample not found")
         return path
+
+    async def upload_take(self, profile_id: int, upload: AsyncUpload) -> int:
+        original = self.profile_sample(profile_id)
+        stored = await self.storage.save_speaker_profile_sample(profile_id, upload)
+        source = Path(stored.path)
+        target = source.with_suffix(".normalized.wav")
+        try:
+            await self.normalizer.normalize_for_transcription(
+                source, target, sample_rate=16000, channels=1,
+            )
+            pcm = normalized_pcm(target)
+            with self._sample_lock:
+                if self.profile_sample(profile_id) != original:
+                    raise ValidationError("El perfil cambió. Volvé a abrirlo.")
+                extras = extra_samples(original)
+                boundary = sample_boundary(original)
+                if len(extras) + 1 + int(boundary is not None) >= MAX_VOICE_TAKES:
+                    raise ValidationError("El perfil ya tiene tres tomas.")
+                for path in (original, *extras.values()):
+                    with wave.open(str(path), "rb") as audio:
+                        # Initial enrollment can contain two consecutive recordings.
+                        starts = [0, boundary * 16] if path == original and boundary else [0]
+                        ends = [*starts[1:], audio.getnframes()]
+                        for start, end in zip(starts, ends, strict=True):
+                            if (end - start) // 16 * 32 == len(pcm):
+                                audio.setpos(start)
+                                if audio.readframes(len(pcm) // 2) == pcm:
+                                    raise ValidationError("Esta muestra ya está en el perfil.")
+                # Keep the ID within JavaScript's safe integer range.
+                take_id = -1 - secrets.randbelow(2**52)
+                destination = original.with_suffix(f".extra-{take_id}.wav")
+                if destination.exists() or destination.is_symlink():
+                    raise ValidationError("Volvé a intentar guardar la muestra.")
+                target.rename(destination)
+                return take_id
+        except (EOFError, wave.Error) as exc:
+            raise ValidationError("No se pudo leer la muestra de voz.") from exc
+        finally:
+            source.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
 
     def additional_take(
         self, transcription_id: int, speaker_id: int, profile_id: int,
@@ -197,7 +239,7 @@ class SpeakerService:
 
     async def create_profile_from_speaker(
         self, transcription_id: int, speaker_id: int, *,
-        allow_homonym: bool = False, name: str | None = None,
+        name: str | None = None,
     ) -> SpeakerProfile:
         speaker = next((
             item for item in self.transcriptions.speakers_for_transcription(transcription_id)
@@ -208,7 +250,6 @@ class SpeakerService:
         profile = self.profiles.create(
             name=_profile_name(speaker.display_name if name is None else name),
             sample_path=None,
-            allow_homonym=allow_homonym,
         )
         try:
             destination = self.storage.speaker_profile_path(profile.id)
@@ -244,10 +285,10 @@ class SpeakerService:
 
     async def create_profile_from_upload(
         self, name: str, upload: object, *, allow_microphone_sample: bool = False,
-        allow_homonym: bool = False, second_upload: object | None = None,
+        second_upload: object | None = None,
     ) -> SpeakerProfile:
         profile = self.profiles.create(
-            name=_profile_name(name), sample_path=None, allow_homonym=allow_homonym,
+            name=_profile_name(name), sample_path=None,
         )
         destination = self.storage.speaker_profile_path(profile.id)
         try:
@@ -310,6 +351,8 @@ class SpeakerService:
         transcription_id: int,
         speaker_id: int,
         output_format: str,
+        *,
+        ui_language: str = "en",
     ) -> tuple[Path, str, str]:
         transcription = self.transcriptions.get(transcription_id)
         speaker = self.transcriptions.get_speaker(speaker_id)
@@ -336,8 +379,7 @@ class SpeakerService:
             output_format=output_format,
             join_gap_ms=0,
         )
-        safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "-", speaker.display_name).strip("-")
-        filename = f"{safe_name or f'speaker-{speaker.id}'}.{output_format}"
+        filename = _speaker_download_filename(speaker, output_format, ui_language)
         media_type = _audio_media_type(output_format)
         return destination, filename, media_type
 
@@ -389,6 +431,8 @@ class SpeakerService:
         self,
         transcription_id: int,
         speaker_id: int,
+        *,
+        ui_language: str = "en",
     ) -> tuple[str, str]:
         transcription = self.transcriptions.get(transcription_id)
         speaker = self.transcriptions.get_speaker(speaker_id)
@@ -403,11 +447,25 @@ class SpeakerService:
         )
         if not fragments:
             raise ValidationError("This speaker has no assigned transcript text")
-        content = f"{speaker.display_name}\n\n" + "\n".join(
-            text for _, text in fragments
-        )
-        safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "-", speaker.display_name).strip("-")
-        return content + "\n", f"{safe_name or f'speaker-{speaker.id}'}.txt"
+        label = _speaker_export_label(speaker, ui_language)
+        content = f"{label}\n\n" + "\n".join(text for _, text in fragments)
+        return content + "\n", _speaker_download_filename(speaker, "txt", ui_language)
+
+
+def _speaker_export_label(speaker: Speaker, ui_language: str) -> str:
+    name = speaker.display_name
+    if ui_language == "es" and speaker.profile_id is None and not speaker.identity_manual:
+        generic = re.fullmatch(r"Speaker( [0-9]+)?", name, re.IGNORECASE)
+        if generic:
+            return f"Hablante{generic[1] or ''}"
+    return name
+
+
+def _speaker_download_filename(speaker: Speaker, extension: str, ui_language: str) -> str:
+    label = _speaker_export_label(speaker, ui_language)
+    safe_label = re.sub(r"[^a-zA-Z0-9_-]+", "-", label).strip("-")
+    fallback = "hablante" if ui_language == "es" else "speaker"
+    return f"{safe_label or f'{fallback}-{speaker.id}'}.{extension}"
 
 
 def _profile_name(name: str) -> str:

@@ -6,7 +6,8 @@ Say2Save requiere Windows x64, .NET Framework 4.8 y Microsoft Edge WebView2 Runt
 
 1. Descargá el ZIP para Windows desde [Releases](https://github.com/MorandiSantiago/Say2Save/releases/latest). En PowerShell, reemplazá el nombre de ejemplo en `Get-FileHash .\Say2Save-win64.zip -Algorithm SHA256` por el del archivo descargado. Compará el resultado con la huella publicada para esa versión. Si difiere, detené la instalación.
 2. Extraé el ZIP en una carpeta nueva y permanente con permisos de escritura. Abrí **Instalar.exe** y elegí **Instalar**. Si el paquete no está firmado, Windows puede mostrar una advertencia. Si Windows lo bloquea, mantené las protecciones activas.
-3. Cuando termine, abrí Say2Save desde el acceso directo. Importá una grabación de prueba autorizada, transcribila y buscá una frase después de cerrar y volver a abrir la aplicación.
+3. Durante la preparación de Nemotron verás un contador. Las duraciones se guardan en `install-timing.tsv` junto al instalador. Como hay tareas simultáneas, consultá la fila `total` para saber cuánto tardó cada intento.
+4. Cuando termine, abrí Say2Save desde el acceso directo. Importá una grabación de prueba autorizada, transcribila y buscá una frase después de cerrar y volver a abrir la aplicación.
 
 La instalación descarga Python 3.12.10, FFmpeg y FFprobe, WebView2 SDK, paquetes de Python y modelos de voz. Los archivos instalados y la carpeta de datos pueden contener información privada. Distribuí únicamente el ZIP construido para la entrega.
 

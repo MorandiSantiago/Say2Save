@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from local_meeting_ai import paths
 from local_meeting_ai.config import AppSettings
 from local_meeting_ai.paths import AppPaths, default_models_directory
 
@@ -18,3 +19,21 @@ def test_explicit_models_directory_has_priority(tmp_path: Path) -> None:
         AppSettings(data_dir=tmp_path / "user-data", models_dir=selected)
     )
     assert paths.models == selected.resolve()
+
+
+def test_installed_package_inside_checkout_uses_its_own_environment(tmp_path, monkeypatch):
+    project = tmp_path / "repo"
+    source = project / "src" / "local_meeting_ai"
+    source.mkdir(parents=True)
+    (project / "pyproject.toml").touch()
+    installation = project / "dist" / "pilot"
+    prefix = installation / ".venv"
+    package = prefix / "Lib" / "site-packages" / "local_meeting_ai"
+    package.mkdir(parents=True)
+
+    monkeypatch.setattr(paths.sys, "prefix", str(prefix))
+    monkeypatch.setattr(paths, "__file__", str(package / "paths.py"))
+    assert paths.installation_directory() == installation
+
+    monkeypatch.setattr(paths, "__file__", str(source / "paths.py"))
+    assert paths.installation_directory() == project

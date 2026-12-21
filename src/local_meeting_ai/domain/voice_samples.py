@@ -17,21 +17,22 @@ def paired_path(path: Path, boundary_ms: int) -> Path:
     return path.with_suffix(f".pair-{boundary_ms}.wav")
 
 
+def normalized_pcm(path: Path) -> bytes:
+    with wave.open(str(path), "rb") as source:
+        frames = source.getnframes()
+        params = source.getframerate(), source.getsampwidth(), source.getnchannels()
+        if params != (16000, 2, 1):
+            raise ValidationError("Expected normalized voice audio")
+        if not 24000 <= frames <= 4800000:
+            raise ValidationError("Cada muestra debe durar entre 1,5 segundos y 5 minutos.")
+        pcm = source.readframes(frames)
+        if len(pcm) != frames * 2 or not any(pcm):
+            raise ValidationError("Revisá que la muestra tenga audio.")
+        return pcm[: frames // 16 * 32]
+
+
 def join_samples(first: Path, second: Path, destination: Path) -> Path:
-    takes = []
-    for path in (first, second):
-        with wave.open(str(path), "rb") as source:
-            frames = source.getnframes()
-            params = source.getframerate(), source.getsampwidth(), source.getnchannels()
-            if params != (16000, 2, 1):
-                raise ValidationError("Expected normalized voice audio")
-            if not 24000 <= frames <= 4800000:
-                raise ValidationError("Cada muestra debe durar entre 1,5 segundos y 5 minutos.")
-            # Only whole milliseconds are used by the sampling windows.
-            pcm = source.readframes(frames)
-            if len(pcm) != frames * 2 or not any(pcm):
-                raise ValidationError("Revisá que las dos muestras tengan audio.")
-            takes.append(pcm[: frames // 16 * 32])
+    takes = [normalized_pcm(first), normalized_pcm(second)]
     if takes[0] == takes[1]:
         raise ValidationError("Elegí dos grabaciones distintas de la misma persona.")
     target = paired_path(destination, len(takes[0]) // 32)
@@ -50,12 +51,12 @@ MAX_VOICE_TAKES = 3
 
 
 def extra_samples(original: Path) -> dict[int, Path]:
-    """One independently removable take per meeting, beside the original."""
+    """Positive IDs identify meetings. Negative IDs identify direct uploads."""
     prefix = original.stem + ".extra-"
     result = {}
     for path in sorted(original.parent.glob(prefix + "*.wav")):
         token = path.stem.removeprefix(prefix)
-        if (token.isdecimal() and len(token) <= 19 and path.is_file()
+        if (re.fullmatch(r"-?[0-9]{1,19}", token) and path.is_file()
                 and not path.is_symlink() and path.parent == original.parent):
             result[int(token)] = path
     return result

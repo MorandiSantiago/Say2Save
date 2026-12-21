@@ -2294,14 +2294,12 @@ async def remember_speaker_voice(
     transcription_id: int,
     speaker_id: int,
     container: ContainerDependency,
-    allow_homonym: bool = False,
     payload: SpeakerNameUpdate | None = None,
 ) -> SpeakerProfileResponse:
     _check_request_origin(request, required=False)
     profile = await container.speaker_service.create_profile_from_speaker(
         transcription_id,
         speaker_id,
-        allow_homonym=allow_homonym,
         name=payload.display_name if payload else None,
     )
     return SpeakerProfileResponse.model_validate(profile)
@@ -2352,6 +2350,20 @@ def save_speaker_take(
         transcription_id, speaker_id, profile_id, confirm_digest=payload.digest,
     )
     return Response(status_code=204)
+
+
+@router.post("/speaker-profiles/{profile_id}/takes", status_code=201)
+async def upload_speaker_take(
+    request: Request,
+    profile_id: int,
+    container: ContainerDependency,
+    file: Annotated[UploadFile, File(...)],
+    consent: Annotated[bool, Form()] = False,
+) -> int:
+    _check_request_origin(request, required=True)
+    if not consent:
+        raise ValidationError("Confirmá el permiso para guardar la muestra.")
+    return await container.speaker_service.upload_take(profile_id, file)
 
 
 @router.get("/speaker-profiles/{profile_id}/takes")
@@ -2413,7 +2425,6 @@ async def create_speaker_profile(
     name: Annotated[str, Form(...)],
     file: Annotated[UploadFile, File(...)],
     microphone_consent: Annotated[bool, Form()] = False,
-    allow_homonym: Annotated[bool, Form()] = False,
     second_file: Annotated[UploadFile | None, File()] = None,
 ) -> SpeakerProfileResponse:
     microphone = Path(file.filename or "").suffix.lower() == ".webm"
@@ -2421,7 +2432,7 @@ async def create_speaker_profile(
     if microphone and not microphone_consent:
         raise ValidationError("Consent is required to save a microphone recording")
     profile = await container.speaker_service.create_profile_from_upload(
-        name, file, allow_microphone_sample=microphone_consent, allow_homonym=allow_homonym,
+        name, file, allow_microphone_sample=microphone_consent,
         second_upload=second_file,
     )
     return SpeakerProfileResponse.model_validate(profile)
@@ -2437,7 +2448,7 @@ def update_speaker_profile(
     _check_request_origin(request, required=False)
     return SpeakerProfileResponse.model_validate(
         container.speaker_service.rename_profile(
-            profile_id, payload.name, allow_homonym=payload.allow_homonym,
+            profile_id, payload.name,
         )
     )
 
@@ -2505,6 +2516,7 @@ def export_speaker_text(
     content, filename = container.speaker_service.export_text(
         transcription_id,
         speaker_id,
+        ui_language=container.preferences.get_all().get("ui_language", "en"),
     )
     return Response(
         content=content,
@@ -2554,6 +2566,7 @@ async def export_speaker_audio(
         transcription_id,
         speaker_id,
         output_format,
+        ui_language=container.preferences.get_all().get("ui_language", "en"),
     )
     return TemporaryAudioDownload(
         path,

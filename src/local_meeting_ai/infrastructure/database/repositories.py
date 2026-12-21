@@ -1610,7 +1610,7 @@ class SpeakerProfileRepository:
         return [profile for profile in self.list() if _profile_name_key(profile.name) == key]
 
     def create(
-        self, *, name: str, sample_path: str | None, allow_homonym: bool = False,
+        self, *, name: str, sample_path: str | None,
     ) -> SpeakerProfile:
         now = utc_now()
         with self.database.transaction() as connection:
@@ -1618,11 +1618,11 @@ class SpeakerProfileRepository:
             cursor = connection.execute(
                 """
                 INSERT INTO speaker_profiles(name, sample_path, created_at, updated_at)
-                SELECT ?, ?, ?, ? WHERE ? OR NOT EXISTS (
+                SELECT ?, ?, ?, ? WHERE NOT EXISTS (
                     SELECT 1 FROM speaker_profiles WHERE profile_name_key(name) = ?
                 )
                 """,
-                (name, sample_path, now, now, allow_homonym, _profile_name_key(name)),
+                (name, sample_path, now, now, _profile_name_key(name)),
             )
             if not cursor.rowcount:
                 raise ConfirmationRequiredError("A saved voice already uses this name")
@@ -1637,7 +1637,6 @@ class SpeakerProfileRepository:
         *,
         name: str | None = None,
         sample_path: str | None = None,
-        allow_homonym: bool = False,
     ) -> SpeakerProfile | None:
         changes: dict[str, Any] = {}
         if name is not None:
@@ -1651,7 +1650,7 @@ class SpeakerProfileRepository:
         with self.database.transaction() as connection:
             parameters = [*changes.values(), profile_id]
             condition = "id = ?"
-            if name is not None and not allow_homonym:
+            if name is not None:
                 connection.create_function(
                     "profile_name_key", 1, _profile_name_key, deterministic=True,
                 )

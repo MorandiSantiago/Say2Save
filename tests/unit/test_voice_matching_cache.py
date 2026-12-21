@@ -240,9 +240,10 @@ def test_short_take_has_same_weight_as_five_long_take_fragments(fixture, tmp_pat
     assert compute.call_count == 11
 
 
-def test_confirmed_take_has_equal_weight_and_is_removable(fixture, tmp_path):
+@pytest.mark.parametrize("take_id", [12, -12])
+def test_confirmed_take_has_equal_weight_and_is_removable(fixture, tmp_path, take_id):
     matcher, _, compute, profile, recording, turns = fixture
-    extra = make_wave(tmp_path / "profile.extra-12.wav", 4)
+    extra = make_wave(tmp_path / f"profile.extra-{take_id}.wav", 4)
     compute.side_effect = (
         [np.array([1., 0.])] * 5 + [np.array([0., 1.])]
         + [np.array([1., 1.])] * 5

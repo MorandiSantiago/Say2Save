@@ -275,21 +275,10 @@
     saving = true;
     render();
     try {
-      try {
-        await api("/api/speaker-profiles", options);
-      } catch (failure) {
-        if (failure.code !== "ConfirmationRequiredError") throw failure;
-        const candidates = await api("/api/speaker-profiles/candidates", {
-          method: "POST", mode: "same-origin", referrerPolicy: "same-origin",
-          body: JSON.stringify({ name: nameInput.value.trim() }),
-        });
-        const profiles = candidates.map((profile) => t("identity.profile_option", profile)).join(", ");
-        if (!window.confirm(t("identity.duplicate_name", { profiles }))) return;
-        body.set("allow_homonym", "true");
-        await api("/api/speaker-profiles", options);
-      }
+      await api("/api/speaker-profiles", options);
     } catch (failure) {
-      error.textContent = failure.message || t("speakers.record_save_failed");
+      error.textContent = failure.code === "ConfirmationRequiredError"
+        ? t("identity.duplicate_name") : failure.message || t("speakers.record_save_failed");
       return;
     } finally {
       saving = false;

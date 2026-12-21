@@ -16,6 +16,7 @@ function workspace() {
     meetingSummaries: [{ ...summary, status: 'queued', content_markdown: null }], versions: [],
     requests: [], rendered: [], selected: [], notifications: [], timers: [],
     renderPostprocess() {}, renderProgress() {},
+    jobProgressMessage: () => "Task failed",
     renderSummaryPanel() { state.rendered.push(state.meetingSummaries); },
     selectTranscription: async id => state.selected.push(id),
     toast: message => state.notifications.push(message),
@@ -40,7 +41,7 @@ test('tracked failures skip transient duplicates but unrelated errors remain vis
     } }),
     job('other', 'transcribe', { status: 'failed', error_text: 'Other failure' }),
   ]);
-  assert.deepEqual(state.notifications, ['Other failure']);
+  assert.deepEqual(state.notifications, ['Task failed']);
   assert.equal(state.backgroundSpeakerJobs.size, 0);
 });
 test('summary and its newer index job finishing together refresh AI notes', async () => {

@@ -1,19 +1,22 @@
 """Prepare the pilot's voice assets and apply defaults only to a new library."""
 
 import asyncio
+import contextlib
 import hashlib
 import os
 import sys
-import threading
 import time
 import wave
+from concurrent.futures import ThreadPoolExecutor, wait
 from io import BytesIO
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from threading import Lock
 
 from huggingface_hub import snapshot_download
 
 from local_meeting_ai.adapters.diarization.nemotron3 import Nemotron3DiarizationEngine
+from local_meeting_ai.adapters.diarization.profile_matching import SherpaOnnxSpeakerProfileMatcher
 from local_meeting_ai.adapters.diarization.sherpa_onnx import (
     EMBEDDING_FILES,
     EMBEDDING_URLS,
@@ -82,25 +85,85 @@ def check_decoder():
         raise RuntimeError("No se pudo decodificar la muestra de control")
 
 
-def prepare_nemotron(models, *, interval=15):
-    # A download can reach 100% long before the secondary environment is ready.
+_output_lock = Lock()
+
+
+def report(message):
+    # Both threads write to the same line-oriented installer protocol.
+    with _output_lock:
+        print(message, flush=True)
+
+
+def timed(stage, operation, *args):
     started = time.monotonic()
-    done = threading.Event()
-
-    def report():
-        while not done.wait(interval):
-            elapsed = int(time.monotonic() - started)
-            print(f"Say2Save - Preparando Nemotron ({elapsed} s)", flush=True)
-
-    print("Say2Save - Preparando Nemotron (0 s)", flush=True)
-    reporter = threading.Thread(target=report, daemon=True)
-    reporter.start()
+    status = "failed"
     try:
-        asyncio.run(download_default_diarization(models, "nemo-titanet"))
+        status = operation(*args) or "ok"
     finally:
-        done.set()
-        reporter.join()
-    print("Say2Save - Nemotron listo.", flush=True)
+        report(f"M2N_TIMING:{stage}:{status}:{time.monotonic() - started:.3f}")
+
+
+def prepare_nemotron(models):
+    asyncio.run(download_default_diarization(models, None))
+
+
+def wait_for_nemotron(future, started, interval):
+    while not future.done():
+        elapsed = int(time.monotonic() - started)
+        report(f"Say2Save - Preparando Nemotron ({elapsed} s)")
+        wait((future,), timeout=interval)
+    future.result()
+    report("Say2Save - Nemotron listo.")
+
+
+def prepare_titanet(models):
+    directory = models / "diarization" / "sherpa-onnx"
+    directory.mkdir(parents=True, exist_ok=True)
+    weight = directory / EMBEDDING_FILES["nemo-titanet"]
+    status = "cached"
+    if not verified_titanet(weight):
+        with NamedTemporaryFile(dir=directory, delete=False) as temporary:
+            pending = Path(temporary.name)
+        try:
+            _download(EMBEDDING_URLS["nemo-titanet"], pending)
+            if not verified_titanet(pending):
+                raise RuntimeError("La huella de TitaNet Small difiere de la del piloto")
+            pending.replace(weight)
+            status = "downloaded"
+        finally:
+            pending.unlink(missing_ok=True)
+    matcher = SherpaOnnxSpeakerProfileMatcher(models)
+    try:
+        asyncio.run(
+            matcher.prepare({"embedding_model": "nemo-titanet"}, allow_model_download=False)
+        )
+    finally:
+        matcher.shutdown()
+    return status
+
+
+def prepare_models(models, *, interval=15):
+    # The private Nemotron runtime and the principal models share no downloads.
+    # Exiting the executor waits for the private runtime even if another step fails.
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        started = time.monotonic()
+        nemotron = executor.submit(timed, "nemotron", prepare_nemotron, models)
+        try:
+            for step, (model, revision) in enumerate(WHISPER.items(), start=5):
+                report(f"M2N_STEP:{step}")
+                timed(f"whisper-{model}", prepare_whisper, models, model, revision)
+            report("M2N_STEP:7")
+            timed("titanet", prepare_titanet, models)
+        except Exception:
+            if not nemotron.cancel() and not nemotron.done():
+                report("M2N_STEP:8")
+                report("M2N_WAIT:nemotron")
+                # Keep the original error. The timing reports indicate if both branches failed.
+                with contextlib.suppress(Exception):
+                    wait_for_nemotron(nemotron, started, interval)
+            raise
+        report("M2N_STEP:8")
+        wait_for_nemotron(nemotron, started, interval)
 
 
 def main():
@@ -112,25 +175,7 @@ def main():
     preferences = SettingsRepository(db)
     saved = preferences.get_all()
     models = Path(saved.get("models_directory") or paths.models)
-    for model, revision in WHISPER.items():
-        print("M2N_STEP:" + ("5" if model == "base" else "6"), flush=True)
-        prepare_whisper(models, model, revision)
-    print("M2N_STEP:7", flush=True)
-    directory = models / "diarization" / "sherpa-onnx"
-    directory.mkdir(parents=True, exist_ok=True)
-    weight = directory / EMBEDDING_FILES["nemo-titanet"]
-    if not verified_titanet(weight):
-        with NamedTemporaryFile(dir=directory, delete=False) as temporary:
-            pending = Path(temporary.name)
-        try:
-            _download(EMBEDDING_URLS["nemo-titanet"], pending)
-            if not verified_titanet(pending):
-                raise RuntimeError("La huella de TitaNet Small difiere de la del piloto")
-            pending.replace(weight)
-        finally:
-            pending.unlink(missing_ok=True)
-    print("M2N_STEP:8", flush=True)
-    prepare_nemotron(models)
+    timed("models-total", prepare_models, models)
     defaults = AudioRecommendation(
         "say2save-pilot",
         "base",

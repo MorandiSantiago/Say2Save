@@ -8,9 +8,10 @@
     streamAnswer,
     answerActivity,
     formatBytes,
-    subscribeActivity,
     subscribeJobs,
     t,
+    jobProgressMessage,
+    translateLiteral,
     toast,
   } = window.Meet2Notes;
 
@@ -21,11 +22,7 @@
   const captureStartError = document.querySelector("#capture-start-error");
   const titleDisplay = document.querySelector("#transcription-title-display");
   const titleInput = document.querySelector("#transcription-title-input");
-  const activityOutput = document.querySelector("#activity-log-output");
-  const activityResizer = document.querySelector("#activity-log-resizer");
-  const transcriptionWorkspace = document.querySelector("#transcription-workspace");
   const postprocessDialog = document.querySelector("#postprocess-dialog");
-  const postprocessLogOutput = document.querySelector("#postprocess-log");
   const deleteAudioDialog = document.querySelector("#delete-audio-dialog");
   const speakerSummaryDialog = document.querySelector("#speaker-summary-dialog");
   const speakerRebuildDialog = document.querySelector("#speaker-rebuild-dialog");
@@ -84,9 +81,7 @@
   let sourcePreviewBusy = false;
   const selectedDevices = { microphone: null, system: null };
   const expandedSourceKinds = new Set();
-  let latestActivityId = 0;
   let postprocessMeetingId = null;
-  let workflowVisible = false;
   let workflowDismissed = false;
   let workflowJobId = null;
   const backgroundSpeakerJobs = new Set();
@@ -116,122 +111,6 @@
   let aiNotesViewMode = "markdown";
   let pendingAiNavigation = null;
   let pendingExport = null;
-  const activityLines = [];
-  const postprocessLogLines = [];
-  const postprocessJobSnapshots = new Map();
-
-  function appendPostprocessLog(line) {
-    if (!line || postprocessLogLines[postprocessLogLines.length - 1] === line) return;
-    postprocessLogLines.push(line);
-    if (postprocessLogLines.length > 300) {
-      postprocessLogLines.splice(0, postprocessLogLines.length - 300);
-    }
-    postprocessLogOutput.value = postprocessLogLines.join("\n");
-    postprocessLogOutput.scrollTop = postprocessLogOutput.scrollHeight;
-  }
-
-  function appendWorkflowMessage(source, message) {
-    const time = new Date().toLocaleTimeString(Meet2Notes.currentLanguage, { hour12: false });
-    appendPostprocessLog(`[${time}] INFO    ${source} · ${message}`);
-  }
-
-  function resetPostprocessLog(message) {
-    postprocessLogLines.length = 0;
-    postprocessJobSnapshots.clear();
-    const time = new Date().toLocaleTimeString(Meet2Notes.currentLanguage, { hour12: false });
-    appendPostprocessLog(`[${time}] INFO    workflow · ${message}`);
-  }
-
-  function renderActivity(entries) {
-    for (const entry of entries || []) {
-      const id = Number(entry.id || 0);
-      if (id && id <= latestActivityId) continue;
-      latestActivityId = Math.max(latestActivityId, id);
-      const timestamp = new Date(entry.timestamp);
-      const time = Number.isNaN(timestamp.getTime())
-        ? "--:--:--"
-        : timestamp.toLocaleTimeString(Meet2Notes.currentLanguage, { hour12: false });
-      const source = String(entry.source || "meet2notes").split(".").pop();
-      const line = `[${time}] ${String(entry.level || "info").toUpperCase().padEnd(7)} ${source} · ${entry.message}`;
-      activityLines.push(line);
-      if (workflowVisible) appendPostprocessLog(line);
-    }
-    if (activityLines.length > 500) activityLines.splice(0, activityLines.length - 500);
-    activityOutput.value = activityLines.join("\n");
-    activityOutput.scrollTop = activityOutput.scrollHeight;
-  }
-
-  function setActivityLogHeight(requestedHeight) {
-    const minimum = 44;
-    const mobile = window.matchMedia("(max-width: 600px)").matches;
-    const maximum = mobile
-      ? Math.min(220, Math.max(150, transcriptionWorkspace.clientHeight - 420))
-      : Math.max(180, transcriptionWorkspace.clientHeight - 320);
-    const height = Math.round(Math.min(maximum, Math.max(minimum, requestedHeight)));
-    transcriptionWorkspace.style.setProperty("--activity-log-height", `${height}px`);
-    activityResizer.setAttribute("aria-valuenow", String(height));
-    activityResizer.setAttribute("aria-valuemax", String(maximum));
-    try {
-      window.localStorage.setItem("meet2notes-activity-log-height", String(height));
-    } catch (_error) {
-      // Resizing remains available when browser storage is disabled.
-    }
-  }
-
-  function bindActivityLog() {
-    let storedHeight = window.matchMedia("(max-width: 600px)").matches ? 150 : 180;
-    try {
-      storedHeight = Number(window.localStorage.getItem("meet2notes-activity-log-height"))
-        || storedHeight;
-    } catch (_error) {
-      // Keep the friendly default height.
-    }
-    setActivityLogHeight(storedHeight);
-
-    activityResizer.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-      const startY = event.clientY;
-      const startHeight = Number.parseInt(
-        getComputedStyle(transcriptionWorkspace).getPropertyValue("--activity-log-height"),
-        10,
-      ) || 180;
-      activityResizer.classList.add("dragging");
-      activityResizer.setPointerCapture?.(event.pointerId);
-      const move = (moveEvent) => setActivityLogHeight(startHeight + startY - moveEvent.clientY);
-      const finish = () => {
-        activityResizer.classList.remove("dragging");
-        activityResizer.removeEventListener("pointermove", move);
-        activityResizer.removeEventListener("pointerup", finish);
-        activityResizer.removeEventListener("pointercancel", finish);
-      };
-      activityResizer.addEventListener("pointermove", move);
-      activityResizer.addEventListener("pointerup", finish);
-      activityResizer.addEventListener("pointercancel", finish);
-    });
-    activityResizer.addEventListener("keydown", (event) => {
-      if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      const current = Number(activityResizer.getAttribute("aria-valuenow"));
-      const maximum = Number(activityResizer.getAttribute("aria-valuemax"));
-      if (event.key === "Home") return setActivityLogHeight(44);
-      if (event.key === "End") return setActivityLogHeight(maximum);
-      setActivityLogHeight(current + (event.key === "ArrowUp" ? 24 : -24));
-    });
-    document.querySelector("#clear-activity-log").addEventListener("click", () => {
-      activityLines.length = 0;
-      activityOutput.value = "";
-    });
-    subscribeActivity(renderActivity);
-    api("/api/activity").then(renderActivity).catch((error) => {
-      renderActivity([{
-        id: latestActivityId + 1,
-        timestamp: new Date().toISOString(),
-        level: "error",
-        source: "interface",
-        message: `Could not load activity: ${error.message}`,
-      }]);
-    });
-  }
 
   async function loadWorkspace() {
     try {
@@ -510,11 +389,11 @@
       "[data-audio-export], .timestamp-button, .speaker-fragment-play, [data-play-speaker], [data-remember-speaker], #speaker-rebuild-identification",
     ).forEach((control) => {
       control.disabled = unavailable;
-      if (deleted) control.title = "Audio deleted from this meeting";
+      if (deleted) control.title = translateLiteral("Audio deleted from this meeting");
     });
     document.querySelectorAll('.speaker-export-actions a[href*="/audio?"]').forEach((link) => {
       link.setAttribute("aria-disabled", String(unavailable));
-      if (deleted) link.title = "Audio deleted from this meeting";
+      if (deleted) link.title = translateLiteral("Audio deleted from this meeting");
     });
   }
 
@@ -748,8 +627,8 @@
         segmentContainer.innerHTML = `
           <div class="minimal-empty-state processing">
             <span class="pulse-orbit"><i></i></span>
-            <h2>The local model is listening</h2>
-            <p>The first timestamped segment will appear here as soon as it is ready.</p>
+            <h2>${escapeHTML(t("transcript.model_listening"))}</h2>
+            <p>${escapeHTML(t("transcript.first_segment"))}</p>
           </div>`;
       } else {
         renderEmpty();
@@ -885,18 +764,18 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"/></svg> Play
             </button>
             <a class="text-button speaker-card-action" href="/api/transcriptions/${activeTranscriptionId}/speakers/${speaker.id}/text">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v5h5M9 12h7M9 16h7"/></svg> Export TXT
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM15 3v5h5M9 12h7M9 16h7"/></svg> ${escapeHTML(t("transcript.export_format", { format: "TXT" }))}
             </a>
             ${aiRebuildDialog || (speaker.summary_status === "completed" && speaker.summary_markdown) ? `<button type="button" class="text-button speaker-card-action" data-summarize-speaker="${speaker.id}">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 9.8 8.8 4 11l5.8 2.2L12 19l2.2-5.8L20 11l-5.8-2.2L12 3Z"/></svg>
-              ${speaker.summary_status === "completed" ? t("meeting.view_saved_note") : "Summarize speaker"}
+              ${speaker.summary_status === "completed" ? t("meeting.view_saved_note") : t("transcript.summarize_speaker")}
             </button>` : ""}
-            <button type="button" class="text-button speaker-card-action" data-remember-speaker="${speaker.id}" title="Use this voice to recognize ${escapeHTML(speaker.display_name)} in future meetings">
+            <button type="button" class="text-button speaker-card-action" data-remember-speaker="${speaker.id}" title="${escapeHTML(t("transcript.remember_speaker_hint", { name }))}">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0-9-9 9 9 0 0 0 9 9Z"/><path d="m8.5 12 2.3 2.3 4.8-5"/></svg> Remember this voice
             </button>
             <button type="button" class="text-button speaker-card-action" data-speaker-identity="${speaker.id}">${escapeHTML(t("identity.manage"))}</button>
-            <a class="text-button speaker-card-action" href="/api/transcriptions/${activeTranscriptionId}/speakers/${speaker.id}/audio?format=wav">Export WAV</a>
-            <a class="text-button speaker-card-action" href="/api/transcriptions/${activeTranscriptionId}/speakers/${speaker.id}/audio?format=mp3">Export MP3</a>
+            <a class="text-button speaker-card-action" href="/api/transcriptions/${activeTranscriptionId}/speakers/${speaker.id}/audio?format=wav">${escapeHTML(t("transcript.export_format", { format: "WAV" }))}</a>
+            <a class="text-button speaker-card-action" href="/api/transcriptions/${activeTranscriptionId}/speakers/${speaker.id}/audio?format=mp3">${escapeHTML(t("transcript.export_format", { format: "MP3" }))}</a>
           </div>
         </article>`;
     }).join("");
@@ -924,13 +803,13 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7V5Z"/></svg>
           </button>
           <time>${formatTimestamp(turn.start_ms)}–${formatTimestamp(turn.end_ms)}<small>${formatTimestamp(turn.end_ms - turn.start_ms)}</small></time>
-          <div><strong><i class="speaker-line-dot" aria-hidden="true"></i>${escapeHTML(visibleSpeakerName(speaker) || t("identity.unidentified"))}</strong><p>${escapeHTML(transcriptText || "Diarized audio turn")}</p></div>
+          <div><strong><i class="speaker-line-dot" aria-hidden="true"></i>${escapeHTML(visibleSpeakerName(speaker) || t("identity.unidentified"))}</strong><p>${escapeHTML(transcriptText || t("transcript.audio_turn"))}</p></div>
         </article>`;
     }).join("");
     container.innerHTML = `
       <div class="speaker-overview-grid">${cards}</div>
       <div class="speaker-panel-toolbar">
-        <div><strong>Audio fragments</strong><span>${turns.length} shown</span></div>
+        <div><strong>${escapeHTML(t("transcript.audio_fragments"))}</strong><span>${escapeHTML(t("transcript.fragments_shown", { count: turns.length }))}</span></div>
         <label><span>Speaker</span><select id="speaker-panel-filter">
           <option value="all">All speakers</option>
           ${speakers.map((speaker) => `<option value="${speaker.id}">${escapeHTML(visibleSpeakerName(speaker))}</option>`).join("")}
@@ -1063,7 +942,6 @@
         { name: draftName ?? speaker.display_name },
       );
       document.querySelector("#speaker-identity-error").textContent = "";
-      document.querySelector("#speaker-identity-homonym").hidden = !candidates.length;
       document.querySelector("#speaker-identity-rename-only").hidden = draftName === null;
       document.querySelector("#speaker-identity-unlink").hidden = !speaker.profile_id
         && isGeneratedSpeakerName(speaker.display_name);
@@ -1171,21 +1049,18 @@
     });
   }
 
-  async function rememberSpeakerVoice(target, allowHomonym = false) {
+  async function rememberSpeakerVoice(target) {
     const { speakerId, transcriptionId, draftName } = target;
     const speaker = lastDetail?.speakers?.find((item) => Number(item.id) === Number(speakerId));
     if (!speaker || transcriptionId !== activeTranscriptionId) return;
     try {
-      if (!allowHomonym) {
-        const candidates = await findSavedVoiceCandidates(draftName ?? speaker.display_name);
-        if (transcriptionId !== activeTranscriptionId) return;
-        if (candidates.length) {
-          await openSpeakerIdentity(speakerId, candidates, draftName);
-          return;
-        }
+      const candidates = await findSavedVoiceCandidates(draftName ?? speaker.display_name);
+      if (transcriptionId !== activeTranscriptionId) return;
+      if (candidates.length) {
+        await openSpeakerIdentity(speakerId, candidates, draftName);
+        return;
       }
-      const query = allowHomonym ? "?allow_homonym=true" : "";
-      const profile = await api(`/api/transcriptions/${transcriptionId}/speakers/${speaker.id}/remember${query}`,
+      const profile = await api(`/api/transcriptions/${transcriptionId}/speakers/${speaker.id}/remember`,
         meetingIdentityRequest("POST", draftName === null ? undefined : { display_name: draftName }));
       toast(t("identity.remembered", profile));
       if (transcriptionId === activeTranscriptionId) await selectTranscription(transcriptionId);
@@ -1200,7 +1075,7 @@
 
   function visibleSpeakerName(speaker) {
     const name = speaker?.display_name || "";
-    if (speaker?.profile_id) return name;
+    if (speaker?.profile_id || speaker?.identity_manual) return name;
     const generic = /^speaker(?:\s+(\d+))?$/i.exec(name);
     if (!generic) return name;
     return generic[1] ? t("speaker", { number: generic[1] }) : t("identity.generic");
@@ -1658,11 +1533,7 @@
     else bar.value = progress * 100;
     document.querySelector("#speaker-rebuild-percent").textContent = isIndeterminateJob(job)
       ? t("audio.working") : `${Math.round(progress * 100)}%`;
-    document.querySelector("#speaker-rebuild-status").textContent = job.status === "failed"
-      ? (job.error_text || "Speaker identification failed")
-      : job.status === "cancelled"
-        ? "Speaker identification was cancelled"
-        : (job.message || (job.status === "completed" ? "Speaker identification complete" : "Identifying speakers..."));
+    document.querySelector("#speaker-rebuild-status").textContent = jobProgressMessage(job);
     document.querySelector("#speaker-rebuild-background").hidden = terminal;
     document.querySelector("#speaker-rebuild-done").hidden = !terminal;
     document.querySelector("#speaker-rebuild-description").textContent = terminal
@@ -1734,19 +1605,14 @@
     summaryRequested = false,
     reprocessJob = null,
   } = {}) {
-    const continuingVisibleWorkflow = workflowVisible
-      && postprocessDialog.open
-      && !document.querySelector("#postprocess-progress-view").classList.contains("hidden");
     workflowDismissed = false;
-    workflowVisible = true;
     workflowCompleted = false;
     pendingPostprocessKind = null;
     document.querySelector("#postprocess-options").classList.add("hidden");
     document.querySelector("#postprocess-progress-view").classList.remove("hidden");
-    if (!continuingVisibleWorkflow) resetPostprocessLog("Final processing started");
     document.querySelector("#postprocess-title").textContent =
       t("postprocess.processing_title");
-    document.querySelector("#postprocess-description").textContent = description;
+    document.querySelector("#postprocess-description").textContent = translateLiteral(description);
     document.querySelector("#postprocess-background").classList.remove("hidden");
     document.querySelector("#postprocess-results").classList.add("hidden");
     reprocessWorkflow = Boolean(reprocessJob);
@@ -1757,6 +1623,7 @@
     setWorkflowStep("diarization", "waiting", "Waiting");
     setWorkflowStep("summary", "waiting", "Waiting");
     document.querySelector('[data-workflow-step="summary"]')?.classList.toggle("hidden", !summaryRequested);
+    document.querySelector("#postprocess-stage-message").textContent = "";
     document.querySelector("#postprocess-progress").value = 2;
     document.querySelector("#postprocess-percent").textContent = "2%";
     if (!postprocessDialog.open) postprocessDialog.showModal();
@@ -1835,7 +1702,6 @@
 
   function openPostprocessOptions(kind) {
     pendingPostprocessKind = kind;
-    workflowVisible = false;
     workflowCompleted = false;
     const isImport = kind === "import" || kind === "chunks";
     const finalPass = document.querySelector("#postprocess-final-pass");
@@ -1883,7 +1749,7 @@
     if (!row) return;
     row.classList.remove("active", "completed", "failed", "skipped");
     if (state !== "waiting") row.classList.add(state);
-    row.querySelector(".workflow-step-state").textContent = label;
+    row.querySelector(".workflow-step-state").textContent = translateLiteral(label);
   }
 
   function isIndeterminateJob(job) {
@@ -1898,17 +1764,6 @@
     if (!job) {
       setWorkflowStep(name, "waiting", pendingLabel);
       return 0;
-    }
-    const progressPercent = Math.max(0, Math.round(Number(job.progress || 0) * 100));
-    const progressLabel = isIndeterminateJob(job) ? t("audio.working") : `${progressPercent}%`;
-    const snapshot = `${job.status}:${progressPercent}:${job.message || ""}:${job.error_text || ""}`;
-    if (postprocessJobSnapshots.get(job.uuid) !== snapshot) {
-      postprocessJobSnapshots.set(job.uuid, snapshot);
-      const time = new Date().toLocaleTimeString(Meet2Notes.currentLanguage, { hour12: false });
-      const detail = job.error_text || job.message || job.status;
-      appendPostprocessLog(
-        `[${time}] ${job.status === "failed" ? "ERROR  " : "INFO   "} ${name} · ${progressLabel} · ${detail}`,
-      );
     }
     if (["queued", "running", "paused"].includes(job.status)) {
       const progress = Number(job.progress || 0);
@@ -1929,18 +1784,15 @@
   async function finishWorkflow(hasWarnings) {
     if (workflowCompleted) return;
     workflowCompleted = true;
-    const time = new Date().toLocaleTimeString(Meet2Notes.currentLanguage, { hour12: false });
-    appendPostprocessLog(
-      `[${time}] ${hasWarnings ? "WARNING" : "INFO   "} workflow · ${hasWarnings ? "Finished with warnings" : "All processing completed"}`,
-    );
+    document.querySelector("#postprocess-stage-message").textContent = "";
     document.querySelector("#postprocess-progress").value = 100;
     document.querySelector("#postprocess-percent").textContent = "100%";
     document.querySelector("#postprocess-title").textContent = hasWarnings
-      ? "Your meeting is ready with some warnings"
-      : "Your meeting is ready";
+      ? t("postprocess.ready_warnings")
+      : t("postprocess.ready");
     document.querySelector("#postprocess-description").textContent = hasWarnings
-      ? "The available results were saved. Review Settings for any engine that could not run."
-      : "The selected results have been saved locally.";
+      ? t("postprocess.check_settings")
+      : t("postprocess.saved");
     document.querySelector("#postprocess-background").classList.add("hidden");
     document.querySelector("#postprocess-results").classList.remove("hidden");
     document.querySelector("#postprocess-cancel-all").classList.add("hidden");
@@ -1964,12 +1816,14 @@
     const summaryJob = workflowJobs.find((job) => job.job_type === "summarize");
     const activeJobs = workflowJobs.filter((job) => ["queued", "running", "paused"].includes(job.status));
     const active = activeJobs.length > 0;
+    const currentStage = activeJobs.find((job) => job.status === "running") || activeJobs[0];
+    document.querySelector("#postprocess-stage-message").textContent =
+      currentStage ? jobProgressMessage(currentStage) : "";
     reprocessWorkflow = Boolean(transcriptionJob.payload.reprocess_by_chunks);
     reprocessJobs = reprocessWorkflow ? activeJobs : [];
     document.querySelector("#postprocess-cancel-all").classList.toggle("hidden", !active || reprocessWorkflow);
     document.querySelector("#postprocess-cancel-reprocess").classList.toggle("hidden", !active || !reprocessWorkflow);
     if (active && !workflowDismissed && !postprocessDialog.open) {
-      workflowVisible = true;
       postprocessDialog.showModal();
     }
 
@@ -2021,8 +1875,6 @@
       job.payload?.postprocess && ["queued", "running", "paused"].includes(job.status));
     if (activeWorkflow) {
       postprocessMeetingId = meetingId;
-      workflowVisible = true;
-      if (!postprocessLogLines.length) resetPostprocessLog("Restored active processing session");
     }
     renderPostprocess(jobs);
   }
@@ -2626,13 +2478,7 @@
     });
     // The stop response supplies the job UUID needed to follow this workflow.
     document.querySelector("#postprocess-background").classList.add("hidden");
-    appendWorkflowMessage("capture", "Stop requested; finishing the local audio file");
     await new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
-    const stopStartedAt = Date.now();
-    const stopWaitTimer = window.setInterval(() => {
-      const elapsed = Math.max(1, Math.round((Date.now() - stopStartedAt) / 1000));
-      appendWorkflowMessage("capture", `Still finalizing audio locally - ${elapsed}s elapsed`);
-    }, 4000);
     try {
       const response = await api(
         `/api/capture/sessions/${captureSession.session_id}/stop`,
@@ -2651,7 +2497,6 @@
       workflowJobId = activeJob.uuid;
       setTitle(response.transcription.title);
       clearLiveState();
-      appendWorkflowMessage("capture", "Audio saved; final processing job queued");
       window.history.replaceState({}, "", `/?meeting=${meetingId}`);
       openPostprocessDialog({
         initialLabel: finalTranscription ? "Preparing final pass…" : "Saving live transcript…",
@@ -2661,10 +2506,8 @@
       await refreshLiveAssistant(true);
     } catch (error) {
       if (postprocessDialog.open) postprocessDialog.close();
-      workflowVisible = false;
       toast(error.message, "error");
     } finally {
-      window.clearInterval(stopWaitTimer);
       stop.disabled = false;
       pause.disabled = false;
     }
@@ -2680,7 +2523,7 @@
     const value = Math.round((job.progress || 0) * 100);
     card.classList.remove("hidden");
     document.querySelector("#transcription-progress-message").textContent =
-      job.message || "Preparing transcription…";
+      jobProgressMessage(job);
     const unknownProgress = isIndeterminateJob(job);
     document.querySelector("#transcription-progress-value").textContent =
       unknownProgress ? t("audio.working") : `${value}%`;
@@ -2727,12 +2570,12 @@
     const segments = lastDetail?.segments || [];
     const speakerMap = new Map(
       (lastDetail?.speakers || []).map((speaker) =>
-        [Number(speaker.id), speaker.display_name]),
+        [Number(speaker.id), visibleSpeakerName(speaker)]),
     );
     return segments.map((segment) => {
       const speaker = segment.speaker_id === null
         ? ""
-        : `${speakerMap.get(Number(segment.speaker_id)) || "Unidentified speaker"}: `;
+        : `${speakerMap.get(Number(segment.speaker_id)) || t("identity.unidentified")}: `;
       return `[${formatTimestamp(segment.start_ms)}] ${speaker}${segment.text}`;
     }).join("\n\n");
   }
@@ -2741,7 +2584,7 @@
     const segments = lastDetail?.segments || [];
     const speakerMap = new Map(
       (lastDetail?.speakers || []).map((speaker) =>
-        [Number(speaker.id), speaker.display_name]),
+        [Number(speaker.id), visibleSpeakerName(speaker)]),
     );
     const groups = [];
     segments.forEach((segment) => {
@@ -2750,7 +2593,7 @@
       const speakerId = segment.speaker_id === null ? null : Number(segment.speaker_id);
       const speaker = speakerId === null
         ? null
-        : speakerMap.get(speakerId) || "Unidentified speaker";
+        : speakerMap.get(speakerId) || t("identity.unidentified");
       const previous = groups[groups.length - 1];
       if (previous && previous.speakerId === speakerId) {
         previous.lines.push(text);
@@ -2767,12 +2610,12 @@
   function transcriptForExport({ layout, timestamps, speakers }) {
     const segments = lastDetail?.segments || [];
     const speakerMap = new Map((lastDetail?.speakers || []).map((speaker) =>
-      [Number(speaker.id), speaker.display_name]));
+      [Number(speaker.id), visibleSpeakerName(speaker)]));
     const formatSegment = (segment) => {
       const parts = [];
       if (timestamps) parts.push(`[${formatTimestamp(segment.start_ms)}]`);
       if (speakers && segment.speaker_id !== null) {
-        parts.push(`${speakerMap.get(Number(segment.speaker_id)) || "Unidentified speaker"}:`);
+        parts.push(`${speakerMap.get(Number(segment.speaker_id)) || t("identity.unidentified")}:`);
       }
       parts.push(String(segment.text || "").trim());
       return parts.join(" ").trim();
@@ -2810,10 +2653,10 @@
     const isTranscript = source === "transcript";
     pendingExport = { source, format };
     document.querySelector("#export-dialog-title").textContent =
-      `Export ${isTranscript ? "transcription" : "AI notes"}`;
+      t(isTranscript ? "transcript.export_transcript" : "transcript.export_notes");
     document.querySelector("#export-layout-options").hidden = !isTranscript;
     document.querySelector("#export-detail-options").hidden = !isTranscript;
-    document.querySelector("#export-confirm").textContent = format === "clipboard" ? "Copy" : "Export";
+    document.querySelector("#export-confirm").textContent = translateLiteral(format === "clipboard" ? "Copy" : "Export");
     if (!exportDialog.open) exportDialog.showModal();
   }
 
@@ -2828,7 +2671,7 @@
       })
       : aiNotesForExport();
     if (!content) {
-      toast(`There is no ${source === "transcript" ? "transcription" : "AI notes"} to export.`, "error");
+      toast(t(source === "transcript" ? "transcript.no_text_export" : "transcript.no_notes_export"), "error");
       return;
     }
     if (format === "clipboard") {
@@ -3075,14 +2918,12 @@
   });
   document.querySelector("#postprocess-background").addEventListener("click", () => {
     workflowDismissed = true;
-    workflowVisible = false;
     postprocessDialog.close();
     toast(t("postprocess.background_started"));
     Meet2Notes.trackBackgroundJob(workflowJobId);
   });
   document.querySelector("#postprocess-results").addEventListener("click", () => {
     workflowDismissed = true;
-    workflowVisible = false;
     postprocessDialog.close();
     setActiveMeetingTab(meetingSummaries.some((item) => item.status === "completed")
       ? "intelligence"
@@ -3158,13 +2999,6 @@
   document.querySelector("#speaker-identity-profile").addEventListener("change", updateIdentityPreview);
   document.querySelector("#speaker-identity-unlink").addEventListener("click", async () => {
     await updateSpeakerIdentity(null);
-  });
-  document.querySelector("#speaker-identity-homonym").addEventListener("click", async () => {
-    const target = editingSpeakerIdentity;
-    speakerIdentityDialog.close();
-    if (target?.transcriptionId === activeTranscriptionId) {
-      await rememberSpeakerVoice(target, true);
-    }
   });
   document.querySelector("#speaker-identity-rename-only").addEventListener("click", async () => {
     const target = editingSpeakerIdentity;
@@ -3472,9 +3306,9 @@
             showSpeakerSummary(refreshed);
           } else if (speakerJob.status === "failed") {
             document.querySelector("#speaker-summary-status").textContent =
-              speakerJob.error_text || "Summary generation failed";
+              jobProgressMessage(speakerJob);
             if (!backgroundSpeakerJobs.has(speakerJob.uuid)) {
-              toast(speakerJob.error_text || "Speaker summary failed.", "error");
+              toast(jobProgressMessage(speakerJob), "error");
             }
           }
           activeSpeakerSummaryJobId = null;
@@ -3517,7 +3351,7 @@
         (job.uuid === workflowJobId || job.payload.postprocess_options?.pipeline_id === workflowJobId);
       const trackedSpeaker = backgroundSpeakerJobs.delete(job.uuid);
       if (job.status === "failed" && !backgroundStage && !trackedSpeaker) {
-        toast(job.error_text || `${job.job_type} failed.`, "error");
+        toast(jobProgressMessage(job), "error");
       }
     });
   }
@@ -3555,7 +3389,6 @@
 
   async function initializeWorkspace() {
     if (automaticTitle) setTitle(draftTitle);
-    bindActivityLog();
     initializeLiveAssistantWidget();
     await loadWorkspace();
     syncStartAction();

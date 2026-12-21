@@ -75,16 +75,17 @@ def test_web_pages_and_security_headers(client: TestClient) -> None:
     assert 'class="classic-menu-bar"' not in response.text
     assert "data-theme-toggle" in response.text
     assert 'href="/settings"' in response.text
-    assert 'id="activity-log-card"' in response.text
-    assert 'id="activity-log-resizer"' in response.text
-    assert 'id="activity-log-output"' in response.text
+    assert 'id="activity-log-card"' not in response.text
+    assert 'id="activity-log-resizer"' not in response.text
+    assert 'id="activity-log-output"' not in response.text
     assert 'id="global-engine-list"' in response.text
     assert 'id="sidebar-brand"' in response.text
     assert 'id="sidebar-collapse-toggle"' in response.text
     assert 'id="global-hardware-list"' in response.text
     assert 'id="application-shutdown"' in response.text
     assert 'id="shutdown-dialog"' in response.text
-    assert 'id="postprocess-log"' in response.text
+    assert 'id="postprocess-log"' not in response.text
+    assert 'id="postprocess-progress"' in response.text
     assert 'id="postprocess-summary-template"' not in response.text
     assert 'id="postprocess-summary-sizing"' not in response.text
     assert 'id="remember-voice-dialog"' in response.text
@@ -150,6 +151,8 @@ def test_web_pages_and_security_headers(client: TestClient) -> None:
     settings = client.get("/settings")
     assert settings.status_code == 200
     assert 'id="ui-theme"' in settings.text
+    assert 'id="activity-diagnostics"' in settings.text
+    assert 'id="activity-log-output"' in settings.text
     assert 'id="models-directory"' in settings.text
     assert 'id="storage-models-directory"' in settings.text
     assert 'id="run-diagnostics"' in settings.text
@@ -166,6 +169,9 @@ def test_web_pages_and_security_headers(client: TestClient) -> None:
     assert 'id="speaker-technical-options">' in settings.text
     assert 'id="local-rag-options">' in settings.text
     assert 'data-settings-tab="mcp"' in settings.text
+    assert 'data-settings-tab="rag"' not in settings.text
+    assert 'id="rag" role="tabpanel" data-settings-panel hidden' in settings.text
+    assert client.get("/api/settings").json()["rag"]["enabled"] is False
     assert settings.text.count('id="mcp-enabled"') == 1
     mcp_panel = settings.text.split('id="mcp" role="tabpanel"', 1)[1]
     mcp_panel = mcp_panel.split('id="rag" role="tabpanel"', 1)[0]

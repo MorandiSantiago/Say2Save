@@ -84,8 +84,8 @@ def installation_directory() -> Path:
     module_path = Path(__file__).resolve()
     for candidate in module_path.parents:
         if (candidate / "pyproject.toml").is_file() and (
-            candidate / "src" / "local_meeting_ai"
-        ).is_dir():
+            module_path.is_relative_to(candidate / "src" / "local_meeting_ai")
+        ):
             return candidate
 
     prefix = Path(sys.prefix).resolve()

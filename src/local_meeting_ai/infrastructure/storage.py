@@ -73,7 +73,7 @@ class MeetingStorage:
     def speaker_profile_upload_path(self, profile_id: int, extension: str) -> Path:
         directory = self.paths.root / "speaker_profiles" / "uploads"
         directory.mkdir(parents=True, exist_ok=True)
-        return directory / f"voice-{profile_id}.source{extension}"
+        return directory / f"voice-{profile_id}-{uuid4().hex}.source{extension}"
 
     async def save_speaker_profile_sample(
         self,

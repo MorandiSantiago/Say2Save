@@ -627,7 +627,6 @@ class SpeakerProfileUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=100)
-    allow_homonym: bool = False
 
 
 class SpeakerTakeConfirmation(BaseModel):

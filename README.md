@@ -70,12 +70,14 @@ También podés capturar el audio del sistema o combinarlo con el micrófono. El
 
 | Cuándo | Qué hacer |
 | --- | --- |
-| Antes de grabar | En **Hablantes → Agregar muestra de voz**, grabá entre 15 y 60 segundos de voz clara de cada persona por separado o importá un WAV o MP3. |
+| Antes de grabar | En **Hablantes → Nuevo hablante**, grabá la voz de cada persona por separado o importá un WAV o MP3. Recomendamos un minuto de voz natural y sin ruido de fondo. También podés usar muestras más cortas. |
 | Después de grabar | Abrí la reunión, entrá en **Hablantes** y escuchá varias intervenciones. Poné el nombre y elegí **Recuerda esta voz** para reconocerla en reuniones futuras. **Cambiar solo la etiqueta** modifica únicamente esa reunión. |
+
+**Para agregar otra muestra sin importar una reunión**, abrí **Hablantes → Agregar muestras** junto al nombre, elegí un WAV o MP3, escuchalo y confirmá el permiso. Cada perfil admite hasta tres tomas.
 
 **Si ya tenés un perfil y la aplicación no te reconoce**, vinculá tu voz desde la pestaña **Hablantes** de la reunión. Podés escuchar una muestra de esa conversación y agregarla al perfil para mejorar el reconocimiento en otras reuniones. Si elegís **Ahora no**, se conserva el nombre sin guardar audio adicional.
 
-Los números de hablante pueden cambiar entre reuniones. Si la coincidencia es incierta, puede aparecer un número aunque ya exista un perfil. Guardar una voz tampoco cambia automáticamente las reuniones anteriores. [Cómo vincular un perfil, corregir nombres y resolver «Hablante pendiente»](docs/VOCES.md).
+Los números de hablante pueden cambiar entre reuniones. Si alguien habla muy poco o la coincidencia es incierta, puede aparecer un número aunque ya exista un perfil. Guardar una voz tampoco cambia automáticamente las reuniones anteriores. [Cómo vincular un perfil, corregir nombres y resolver «Hablante pendiente»](docs/VOCES.md).
 
 ### Organizar y consultar la biblioteca
 
@@ -90,7 +92,7 @@ Los números de hablante pueden cambiar entre reuniones. Si la coincidencia es i
 
 La [guía de Windows](docs/DISTRIBUCION_WINDOWS.md) incluye requisitos, instrucciones de actualización y los pasos para compilar desde el código.
 
-**Estado del código fuente.** Esta revisión incluye mejoras posteriores al paquete 0.9.9. Cuando elegís **Continuar en segundo plano**, mantené abierta la aplicación para ver el aviso de finalización, error o cancelación. El instalador indica el tiempo transcurrido al preparar Nemotron. Consultá las [limitaciones del reconocimiento en conversaciones](docs/VOCES.md#si-el-nombre-no-aparece-o-es-incorrecto). Las descargas corresponden a la versión indicada en cada publicación.
+**Durante la instalación**, el contador de Nemotron sigue avanzando mientras se prepara el entorno local. Si elegís **Continuar en segundo plano** al procesar una reunión, dejá abierta la aplicación para recibir el aviso de finalización, error o cancelación.
 
 ## Cómo funciona el procesamiento local
 
